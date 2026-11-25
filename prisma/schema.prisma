@@ -1,0 +1,401 @@
+// Medical Biller database schema.
+// Money is always stored as integer cents. All data in this project is fake.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────
+// Auth (Better Auth + admin plugin)
+// ─────────────────────────────────────────────
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  // admin plugin
+  role          String?
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
+  // account lockout (managed by our auth hooks, never set through the auth API)
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  sessions  Session[]
+  accounts  Account[]
+  auditLogs AuditLog[]
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
+
+// ─────────────────────────────────────────────
+// Reference data
+// ─────────────────────────────────────────────
+
+model Facility {
+  id           String   @id @default(uuid(7))
+  name         String
+  npi          String   @unique
+  taxId        String // EIN, fake in this project
+  taxonomyCode String // e.g. 282N00000X General Acute Care Hospital
+  addressLine1 String
+  city         String
+  state        String   @db.Char(2)
+  zip          String
+  phone        String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  departments Department[]
+  encounters  Encounter[]
+
+  @@map("facility")
+}
+
+model Department {
+  id         String  @id @default(uuid(7))
+  facilityId String
+  code       String  @unique // ED, RAD, LAB, ...
+  name       String
+  active     Boolean @default(true)
+
+  facility    Facility           @relation(fields: [facilityId], references: [id])
+  chargeItems ChargeMasterItem[]
+  encounters  Encounter[]
+
+  @@map("department")
+}
+
+enum ProviderCredential {
+  MD
+  DO
+  NP
+  PA
+}
+
+model Provider {
+  id           String             @id @default(uuid(7))
+  firstName    String
+  lastName     String
+  credential   ProviderCredential
+  npi          String             @unique
+  specialty    String
+  taxonomyCode String
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  attendingEncounters Encounter[]
+
+  @@map("provider")
+}
+
+enum PayerType {
+  MEDICARE
+  MEDICARE_ADVANTAGE
+  MEDICAID
+  COMMERCIAL
+  TRICARE
+  WORKERS_COMP
+}
+
+model Payer {
+  id                String    @id @default(uuid(7))
+  name              String
+  ediPayerId        String    @unique // ID used on 837 files
+  type              PayerType
+  addressLine1      String
+  city              String
+  state             String    @db.Char(2)
+  zip               String
+  phone             String
+  timelyFilingDays  Int // days from date of service to file a claim
+  requiresPriorAuth Boolean   @default(false) // for advanced imaging etc.
+  active            Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  coverages Coverage[]
+
+  @@map("payer")
+}
+
+enum CodeSystem {
+  CPT
+  HCPCS
+}
+
+model ProcedureCode {
+  id          String     @id @default(uuid(7))
+  code        String     @unique
+  system      CodeSystem
+  // Own short label. Official CPT descriptors are AMA-copyrighted.
+  shortLabel  String
+  active      Boolean    @default(true)
+
+  chargeItems ChargeMasterItem[]
+
+  @@map("procedure_code")
+}
+
+model DiagnosisCode {
+  id          String  @id @default(uuid(7))
+  code        String  @unique // ICD-10-CM, stored without the dot (R079)
+  description String
+  active      Boolean @default(true)
+
+  @@map("diagnosis_code")
+}
+
+model RevenueCode {
+  code        String @id @db.Char(4) // UB-04 revenue code, e.g. 0450
+  description String
+
+  chargeItems ChargeMasterItem[]
+
+  @@map("revenue_code")
+}
+
+// Charge description master (CDM): the hospital's price list.
+// A price change creates a new row with a new effective date, so history is kept.
+model ChargeMasterItem {
+  id              String    @id @default(uuid(7))
+  chargeCode      String // hospital's internal code, e.g. ED-LVL3
+  description     String
+  departmentId    String
+  revenueCode     String    @db.Char(4)
+  procedureCodeId String?
+  unitPriceCents  Int
+  effectiveFrom   DateTime  @db.Date
+  effectiveTo     DateTime? @db.Date
+  createdAt       DateTime  @default(now())
+
+  department    Department     @relation(fields: [departmentId], references: [id])
+  revenue       RevenueCode    @relation(fields: [revenueCode], references: [code])
+  procedureCode ProcedureCode? @relation(fields: [procedureCodeId], references: [id])
+
+  @@unique([chargeCode, effectiveFrom])
+  @@index([departmentId])
+  @@map("charge_master_item")
+}
+
+// ─────────────────────────────────────────────
+// Patients, coverage and encounters
+// ─────────────────────────────────────────────
+
+enum AdministrativeSex {
+  F
+  M
+  U
+}
+
+model Patient {
+  id           String            @id @default(uuid(7))
+  mrn          String            @unique // medical record number
+  firstName    String
+  middleName   String?
+  lastName     String
+  dateOfBirth  DateTime          @db.Date
+  sex          AdministrativeSex
+  ssnLast4     String?           @db.Char(4) // never store the full SSN
+  phone        String
+  email        String?
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String            @db.Char(2)
+  zip          String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  coverages  Coverage[]
+  encounters Encounter[]
+
+  @@index([lastName, firstName])
+  @@index([dateOfBirth])
+  @@map("patient")
+}
+
+enum CoveragePriority {
+  PRIMARY
+  SECONDARY
+  TERTIARY
+}
+
+enum SubscriberRelationship {
+  SELF
+  SPOUSE
+  CHILD
+  OTHER
+}
+
+model Coverage {
+  id                     String                 @id @default(uuid(7))
+  patientId              String
+  payerId                String
+  priority               CoveragePriority
+  memberId               String
+  groupNumber            String?
+  planName               String?
+  subscriberRelationship SubscriberRelationship @default(SELF)
+  subscriberFirstName    String
+  subscriberLastName     String
+  subscriberDateOfBirth  DateTime               @db.Date
+  effectiveFrom          DateTime               @db.Date
+  effectiveTo            DateTime?              @db.Date
+  active                 Boolean                @default(true)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  payer   Payer   @relation(fields: [payerId], references: [id])
+
+  @@index([patientId])
+  @@map("coverage")
+}
+
+enum EncounterType {
+  EMERGENCY
+  OUTPATIENT
+}
+
+enum EncounterStatus {
+  ARRIVED
+  DISCHARGED // waiting for coding
+  CODED // waiting for billing
+  BILLED
+  CANCELLED
+}
+
+model Encounter {
+  id                  String          @id @default(uuid(7))
+  accountNumber       String          @unique // hospital account number
+  patientId           String
+  facilityId          String
+  departmentId        String
+  attendingProviderId String
+  type                EncounterType
+  status              EncounterStatus @default(ARRIVED)
+  arrivedAt           DateTime
+  dischargedAt        DateTime?
+  chiefComplaint      String?
+  // UB-04 codes
+  admissionTypeCode   String          @db.Char(1) // FL14: 1 emergency, 2 urgent, 3 elective
+  pointOfOriginCode   String          @db.Char(1) // FL15: 1 non-health care facility, ...
+  dischargeStatusCode String?         @db.Char(2) // FL17: 01 home, ...
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  patient           Patient    @relation(fields: [patientId], references: [id])
+  facility          Facility   @relation(fields: [facilityId], references: [id])
+  department        Department @relation(fields: [departmentId], references: [id])
+  attendingProvider Provider   @relation(fields: [attendingProviderId], references: [id])
+
+  @@index([patientId])
+  @@index([status])
+  @@map("encounter")
+}
+
+// ─────────────────────────────────────────────
+// Audit log (append-only, enforced by a database trigger)
+// ─────────────────────────────────────────────
+
+enum AuditAction {
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+  VIEW
+  CREATE
+  UPDATE
+  EXPORT
+  USER_ADMIN
+}
+
+model AuditLog {
+  id         String      @id @default(uuid(7))
+  occurredAt DateTime    @default(now())
+  userId     String?
+  userRole   String?
+  action     AuditAction
+  entityType String? // "Patient", "Claim", ...
+  entityId   String?
+  patientId  String? // set whenever patient data is touched, for "who viewed this patient" reports
+  ipAddress  String?
+  userAgent  String?
+  details    Json?
+
+  // Restrict: staff accounts are deactivated (banned), never deleted, so the trail stays complete.
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([occurredAt])
+  @@index([userId, occurredAt])
+  @@index([patientId, occurredAt])
+  @@map("audit_log")
+}
