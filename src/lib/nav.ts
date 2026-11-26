@@ -27,8 +27,8 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: "dashboard", section: "Work", ready: true },
-  { label: "Patients", href: "/patients", icon: "patients", section: "Work", permission: { patient: ["read"] }, ready: false },
-  { label: "Encounters", href: "/encounters", icon: "encounters", section: "Work", permission: { encounter: ["read"] }, ready: false },
+  { label: "Patients", href: "/patients", icon: "patients", section: "Work", permission: { patient: ["read"] }, ready: true },
+  { label: "Encounters", href: "/encounters", icon: "encounters", section: "Work", permission: { encounter: ["read"] }, ready: true },
   { label: "Coding queue", href: "/coding", icon: "coding", section: "Work", permission: { coding: ["update"] }, ready: false },
   { label: "Claims", href: "/claims", icon: "claims", section: "Work", permission: { claim: ["read"] }, ready: false },
   { label: "Payments", href: "/payments", icon: "payments", section: "Work", permission: { payment: ["read"] }, ready: false },

@@ -171,7 +171,8 @@ async function seedPatients(payers: { id: string; type: string; name: string }[]
   const commercial = payers.filter((p) => p.type === "COMMERCIAL");
   const supplement = payerOf("Summit Mutual Insurance");
 
-  const patientRows: Prisma.PatientCreateManyInput[] = Array.from({ length: PATIENT_COUNT }, (_, i) => {
+  // MRNs come from the patient_mrn_seq sequence (M1000001, M1000002, ...).
+  const patientRows: Prisma.PatientCreateManyInput[] = Array.from({ length: PATIENT_COUNT }, () => {
     const sex = chance(0.01) ? "U" : chance(0.5) ? "F" : "M";
     const ageBand = faker.helpers.weightedArrayElement([
       { weight: 15, value: { min: 1, max: 17 } },
@@ -181,7 +182,6 @@ async function seedPatients(payers: { id: string; type: string; name: string }[]
     const firstName = faker.person.firstName(sex === "F" ? "female" : sex === "M" ? "male" : undefined);
     const lastName = faker.person.lastName();
     return {
-      mrn: `M${1_000_001 + i}`,
       firstName,
       middleName: chance(0.4) ? faker.person.middleName() : null,
       lastName,
@@ -272,8 +272,7 @@ async function seedEncounters(
 ) {
   const now = Date.now();
 
-  type Draft = Omit<Prisma.EncounterCreateManyInput, "accountNumber">;
-  const draft = (inEdNow: boolean): Draft => {
+  const draft = (inEdNow: boolean): Prisma.EncounterCreateManyInput => {
     const isEd = inEdNow || chance(0.65);
     const arrivedAt = inEdNow
       ? new Date(now - faker.number.int({ min: 10, max: 300 }) * 60_000)
@@ -309,10 +308,9 @@ async function seedEncounters(
     ...Array.from({ length: PATIENTS_IN_ED_NOW }, () => draft(true)),
   ].sort((a, b) => new Date(a.arrivedAt).getTime() - new Date(b.arrivedAt).getTime());
 
-  // Account numbers go up with time, like a real registration system.
-  await db.encounter.createMany({
-    data: drafts.map((d, i) => ({ ...d, accountNumber: String(4_000_000_001 + i) })),
-  });
+  // Inserted oldest first, so account numbers (encounter_account_seq) go up with
+  // time, like a real registration system.
+  await db.encounter.createMany({ data: drafts });
 }
 
 async function main() {

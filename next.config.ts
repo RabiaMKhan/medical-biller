@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   // Cache Components is off on purpose: patient data (PHI) must never be cached
   // or prefetched. Every page is rendered per request, so every view can be audited.
   poweredByHeader: false,
+  // The dev server prints every server action call with its arguments, and those
+  // arguments are PHI (search text, patient forms). Logs must never hold PHI.
+  logging: { serverFunctions: false },
   turbopack: {
     rules: {
       "*.css": {

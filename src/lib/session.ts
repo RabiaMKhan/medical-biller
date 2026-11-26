@@ -64,3 +64,11 @@ export async function requirePermission(request: PermissionRequest): Promise<Cur
   if (!can(user.role, request)) redirect("/forbidden");
   return user;
 }
+
+/**
+ * Second line of defence, used inside the data layer. It throws instead of
+ * redirecting, so even a page that forgot requirePermission() can't read the data.
+ */
+export function assertCan(user: CurrentUser, request: PermissionRequest): void {
+  if (!can(user.role, request)) throw new Error("Forbidden: this role does not have the required permission");
+}

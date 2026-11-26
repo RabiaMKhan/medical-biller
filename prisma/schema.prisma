@@ -2,8 +2,10 @@
 // Money is always stored as integer cents. All data in this project is fake.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Partial unique index: one ACTIVE coverage per priority (see Coverage).
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -15,25 +17,26 @@ datasource db {
 // ─────────────────────────────────────────────
 
 model User {
-  id            String    @id
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String    @id
+  name             String
+  email            String    @unique
+  emailVerified    Boolean   @default(false)
+  image            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
   // admin plugin
-  role          String?
-  banned        Boolean?  @default(false)
-  banReason     String?
-  banExpires    DateTime?
+  role             String?
+  banned           Boolean?  @default(false)
+  banReason        String?
+  banExpires       DateTime?
   // account lockout (managed by our auth hooks, never set through the auth API)
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
 
-  sessions  Session[]
-  accounts  Account[]
-  auditLogs AuditLog[]
+  sessions          Session[]
+  accounts          Account[]
+  auditLogs         AuditLog[]
+  eligibilityChecks EligibilityCheck[]
 
   @@map("user")
 }
@@ -193,12 +196,12 @@ enum CodeSystem {
 }
 
 model ProcedureCode {
-  id          String     @id @default(uuid(7))
-  code        String     @unique
-  system      CodeSystem
+  id         String     @id @default(uuid(7))
+  code       String     @unique
+  system     CodeSystem
   // Own short label. Official CPT descriptors are AMA-copyrighted.
-  shortLabel  String
-  active      Boolean    @default(true)
+  shortLabel String
+  active     Boolean    @default(true)
 
   chargeItems ChargeMasterItem[]
 
@@ -258,7 +261,9 @@ enum AdministrativeSex {
 
 model Patient {
   id           String            @id @default(uuid(7))
-  mrn          String            @unique // medical record number
+  // Medical record number, e.g. M1000151. A Postgres sequence assigns it, so two
+  // registrations at the same moment can never get the same number.
+  mrn          String            @unique @default(dbgenerated("('M'::text || nextval('patient_mrn_seq'::regclass))"))
   firstName    String
   middleName   String?
   lastName     String
@@ -314,11 +319,48 @@ model Coverage {
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
-  patient Patient @relation(fields: [patientId], references: [id])
-  payer   Payer   @relation(fields: [payerId], references: [id])
+  patient           Patient            @relation(fields: [patientId], references: [id])
+  payer             Payer              @relation(fields: [payerId], references: [id])
+  eligibilityChecks EligibilityCheck[]
 
+  // Only one active coverage per priority (one active primary, one active secondary...).
+  @@unique([patientId, priority], where: { active: true }, map: "coverage_one_active_per_priority")
   @@index([patientId])
   @@map("coverage")
+}
+
+enum EligibilityStatus {
+  ACTIVE
+  INACTIVE
+  NOT_FOUND // payer rejected the inquiry (271 AAA segment)
+}
+
+// Result of one X12 270/271 eligibility inquiry (mocked in this project).
+// Every check is kept as its own row, so the history shows who checked what and when.
+model EligibilityCheck {
+  id                  String            @id @default(uuid(7))
+  coverageId          String
+  checkedById         String
+  checkedAt           DateTime          @default(now())
+  serviceDate         DateTime          @db.Date
+  serviceTypeCode     String // X12 service type: 30 plan coverage, 50 hospital outpatient, 86 emergency
+  status              EligibilityStatus
+  rejectReasonCode    String? // 271 AAA03, e.g. 72 = invalid member ID
+  message             String
+  traceNumber         String // TRN02: links the 270 request to its 271 response
+  planName            String?
+  copayCents          Int?
+  coinsurancePercent  Int?
+  deductibleCents     Int?
+  deductibleMetCents  Int?
+  outOfPocketMaxCents Int?
+  outOfPocketMetCents Int?
+
+  coverage  Coverage @relation(fields: [coverageId], references: [id])
+  checkedBy User     @relation(fields: [checkedById], references: [id], onDelete: Restrict)
+
+  @@index([coverageId, checkedAt])
+  @@map("eligibility_check")
 }
 
 enum EncounterType {
@@ -336,7 +378,8 @@ enum EncounterStatus {
 
 model Encounter {
   id                  String          @id @default(uuid(7))
-  accountNumber       String          @unique // hospital account number
+  // Hospital account number (HAR), one per visit. Assigned by a Postgres sequence.
+  accountNumber       String          @unique @default(dbgenerated("(nextval('encounter_account_seq'::regclass))::text"))
   patientId           String
   facilityId          String
   departmentId        String
@@ -350,6 +393,8 @@ model Encounter {
   admissionTypeCode   String          @db.Char(1) // FL14: 1 emergency, 2 urgent, 3 elective
   pointOfOriginCode   String          @db.Char(1) // FL15: 1 non-health care facility, ...
   dischargeStatusCode String?         @db.Char(2) // FL17: 01 home, ...
+  cancelledAt         DateTime?
+  cancelReason        String? // registered in error, duplicate, ... (never billed)
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
@@ -359,7 +404,7 @@ model Encounter {
   attendingProvider Provider   @relation(fields: [attendingProviderId], references: [id])
 
   @@index([patientId])
-  @@index([status])
+  @@index([status, arrivedAt])
   @@map("encounter")
 }
 
@@ -382,6 +427,9 @@ model AuditLog {
   id         String      @id @default(uuid(7))
   occurredAt DateTime    @default(now())
   userId     String?
+  // The staff member's name when the event happened. A snapshot, not a join:
+  // if the name changes later, old rows still show who they were at the time.
+  userName   String?
   userRole   String?
   action     AuditAction
   entityType String? // "Patient", "Claim", ...

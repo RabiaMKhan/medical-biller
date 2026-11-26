@@ -1,0 +1,127 @@
+"use client";
+
+import { Search } from "lucide-react";
+import Link from "next/link";
+import { useState, useTransition, type FormEvent } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SEX_LABELS } from "@/lib/codes";
+import type { PatientSearchRow } from "@/lib/data/patients";
+import { ageInYears } from "@/lib/dates";
+import { formatDateOnly, formatDateTime, formatPatientName } from "@/lib/format";
+import { searchPatientsAction } from "./actions";
+
+type Results = { patients: PatientSearchRow[]; hasMore: boolean };
+
+/**
+ * The search text is PHI (names, dates of birth), so it goes to the server in the
+ * POST body of a server action, never in the URL. URLs end up in browser history,
+ * server logs and Referer headers.
+ */
+export function PatientSearch() {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Results | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await searchPatientsAction(query);
+      if (result.ok) {
+        setResults(result.data);
+        setError(null);
+      } else {
+        setResults(null);
+        setError(result.error);
+      }
+    });
+  }
+
+  return (
+    <div className="grid gap-4">
+      <form role="search" onSubmit={onSubmit} className="flex max-w-2xl gap-2">
+        <label htmlFor="patient-search" className="sr-only">
+          Search patients
+        </label>
+        <Input
+          id="patient-search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="MRN, account number, name, or DOB (MM/DD/YYYY)"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={100}
+          autoFocus
+        />
+        <Button type="submit" disabled={pending}>
+          <Search aria-hidden />
+          {pending ? "Searching…" : "Search"}
+        </Button>
+      </form>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        Combine terms to narrow it down, for example <span className="font-mono">smith 03/14/1980</span>. Every search
+        is recorded in the audit log.
+      </p>
+
+      {error && (
+        <Alert variant="destructive" className="max-w-2xl">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {results && (
+        <div className="grid gap-2">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {results.patients.length === 0
+              ? "No patients match. Check the spelling, or register a new patient."
+              : results.hasMore
+                ? `Showing the first ${results.patients.length} matches. Add a date of birth to narrow the search.`
+                : `${results.patients.length} ${results.patients.length === 1 ? "match" : "matches"}`}
+          </p>
+          {results.patients.length > 0 && (
+            <div className="rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Patient</TableHead>
+                    <TableHead>MRN</TableHead>
+                    <TableHead>Date of birth</TableHead>
+                    <TableHead>Sex</TableHead>
+                    <TableHead>City</TableHead>
+                    <TableHead>Last visit</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {results.patients.map((patient) => (
+                    <TableRow key={patient.id}>
+                      <TableCell className="font-medium">
+                        <Link href={`/patients/${patient.id}`} prefetch={false} className="hover:underline">
+                          {formatPatientName(patient)}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{patient.mrn}</TableCell>
+                      <TableCell>
+                        {formatDateOnly(patient.dateOfBirth)}{" "}
+                        <span className="text-muted-foreground">({ageInYears(patient.dateOfBirth)} y)</span>
+                      </TableCell>
+                      <TableCell>{SEX_LABELS[patient.sex]}</TableCell>
+                      <TableCell>
+                        {patient.city}, {patient.state}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {patient.lastVisitAt ? formatDateTime(patient.lastVisitAt) : "None"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

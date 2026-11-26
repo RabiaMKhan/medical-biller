@@ -8,9 +8,10 @@ It is a portfolio project, built as if a real hospital billing office used it. *
 | In v1 | Later | Not planned |
 |---|---|---|
 | Outpatient + ED encounters | Inpatient stays (admissions, room and board, MS-DRG grouping) | Real clearinghouse or payer connections |
-| Facility claims: UB-04 / X12 837I | Secondary claims built automatically from the primary 835 | Real patient data (PHI) |
+| Eligibility (270/271) against a mock payer | Secondary claims built automatically from the primary 835 | Real patient data (PHI) |
+| Facility claims: UB-04 / X12 837I | Prior authorisation tracking | |
 | Professional claims: CMS-1500 / X12 837P | Patient portal and online payments | EHR clinical documentation |
-| Charge master (CDM) | Eligibility (270/271) against a mock payer API | |
+| Charge master (CDM) | Patient merge (two charts for one person) | |
 | Claim scrubber (edits) | HL7/FHIR charge import from an EHR | |
 | 835 remittance import and payment posting | AI coding suggestions | |
 | Denial work queue (CARC/RARC codes) | | |

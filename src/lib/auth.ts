@@ -54,12 +54,13 @@ export const auth = betterAuth({
         const email = String(ctx.body?.email ?? "").trim().toLowerCase();
         const user = await db.user.findUnique({
           where: { email },
-          select: { id: true, role: true, lockedUntil: true },
+          select: { id: true, name: true, role: true, lockedUntil: true },
         });
         if (user?.lockedUntil && user.lockedUntil > new Date()) {
           await recordAudit({
             action: "LOGIN_FAILED",
             userId: user.id,
+            userName: user.name,
             userRole: user.role,
             details: { reason: "account_locked" },
             ...requestMeta(ctx.headers),
@@ -76,6 +77,7 @@ export const auth = betterAuth({
           await recordAudit({
             action: "LOGOUT",
             userId: session.user.id,
+            userName: session.user.name,
             userRole: session.user.role as string | undefined,
             ...requestMeta(ctx.headers),
           });
@@ -92,7 +94,7 @@ export const auth = betterAuth({
           const email = String(ctx.body?.email ?? "").trim().toLowerCase();
           const user = await db.user.findUnique({
             where: { email },
-            select: { id: true, role: true, failedLoginCount: true, lockedUntil: true },
+            select: { id: true, name: true, role: true, failedLoginCount: true, lockedUntil: true },
           });
           // Already locked: the before hook logged it.
           if (user?.lockedUntil && user.lockedUntil > new Date()) return;
@@ -112,6 +114,7 @@ export const auth = betterAuth({
           await recordAudit({
             action: "LOGIN_FAILED",
             userId: user.id,
+            userName: user.name,
             userRole: user.role,
             details: { reason: lock ? "locked_now" : "bad_credentials", attempt: attempts },
             ...meta,
@@ -128,6 +131,7 @@ export const auth = betterAuth({
           await recordAudit({
             action: "LOGIN",
             userId: newSession.user.id,
+            userName: newSession.user.name,
             userRole: (newSession.user as { role?: string }).role,
             ...meta,
           });
@@ -146,6 +150,7 @@ export const auth = betterAuth({
         await recordAudit({
           action: "USER_ADMIN",
           userId: actor?.user.id,
+          userName: actor?.user.name,
           userRole: actor?.user.role as string | undefined,
           entityType: "User",
           entityId: denied ? undefined : targetUserId,

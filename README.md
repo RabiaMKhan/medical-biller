@@ -9,8 +9,8 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 | Milestone | Status |
 |---|---|
 | 1. Setup, database, auth with 6 roles, app shell, seed data, audit log | ✅ Done |
-| 2. Patients, insurance coverage, eligibility (mock), encounters | Next |
-| 3. Charge master, charge capture, coding | Planned |
+| 2. Patients, insurance coverage, eligibility (mock 270/271), encounters | ✅ Done |
+| 3. Charge master, charge capture, coding | Next |
 | 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | Planned |
 | 5. 835 remittance import, payment posting, ledger, denials | Planned |
 | 6. Patient statements, KPI reports, audit log screen | Planned |
@@ -42,9 +42,23 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | Session revocation | Sessions are stored in Postgres, so an admin can end them instantly (no long-lived JWTs) |
 | Minimum necessary | Role-based access control. The System Admin can't see patient data |
 | Audit controls | Logins, failed logins, logouts and admin actions are logged. A **database trigger** blocks UPDATE, DELETE and TRUNCATE on the audit log |
+| Audit of PHI access | Every patient search, chart view and change writes an audit row from the **data layer**, so no page can forget. A change and its audit row commit in **one transaction**. Each row names who acted (staff name as it was at the time, role, user ID, IP). Details hold IDs and counts, never patient names or search text |
+| Defence in depth | Pages call `requirePermission()`, and the data layer checks the role again (`assertCan()`), so a page that forgets its check still can't read data |
+| No PHI in URLs or logs | Patient search text goes in the POST body of a server action, not the URL. Records are opened by ID. Dev logging of server action arguments is turned off |
 | Person authentication | Hashed passwords (scrypt), lockout after 5 failed attempts, sign-in rate limit |
 | No PHI caching | Next.js Cache Components is off. Pages render per request with `Cache-Control: no-store` |
 | Transmission | Secure, httpOnly cookies. HSTS, `X-Frame-Options: DENY`, `no-referrer` |
+
+## Data integrity
+
+| Rule | How |
+|---|---|
+| Unique MRN and hospital account numbers | Postgres **sequences**, not `MAX()+1`, so two registrations at the same moment never get the same number |
+| One active coverage per billing order | **Partial unique index** `(patientId, priority) WHERE active` |
+| Two people discharging the same visit | Status changes use `updateMany` with the expected status in the `WHERE`. The second one gets a "changed by someone else" message instead of overwriting |
+| One ED visit at a time per patient | Checked before registering a new ED encounter |
+| Duplicate patients | Same last name + first initial + DOB shows a warning before a second chart is created |
+| Time zones | Dates of birth and coverage dates are date-only (UTC). Arrival and discharge times are typed and shown in hospital time (America/Chicago), daylight saving handled |
 
 ## Tech stack
 
@@ -88,9 +102,17 @@ src/
     audit.ts           append-only audit log writer
     money.ts           cents formatting and parsing
     identifiers.ts     NPI (Luhn), Medicare MBI and ICD-10 helpers
+    dates.ts           date-only values and the hospital wall clock (DST-safe)
+    codes.ts           UB-04 codes (FL 14/15/17), X12 service types, labels
+    patient-search.ts  parses "smith 03/14/1980", MRNs and account numbers
+    eligibility.ts     mock payer for 270/271 eligibility checks
+    validation/        Zod schemas shared by forms and server actions
+    data/              data access layer: role check + audit on every PHI read
   app/
     login/             sign-in form and demo role buttons
     (app)/             signed-in area: sidebar, idle timer, dashboard
+      patients/        search, register, chart, coverage, eligibility
+      encounters/      work queues, register, discharge, cancel
 docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 ```
 
@@ -98,3 +120,4 @@ docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 
 - ICD-10-CM and HCPCS Level II codes are public. CPT codes use the app's own short labels, because official CPT descriptors are copyrighted by the AMA.
 - Phone numbers use the reserved 555-01xx range and emails use the reserved `.example` and `example.com` domains.
+- Eligibility checks use a mock payer. To see the error cases: a Medicare member ID that isn't a valid MBI returns AAA 72, and any member ID ending in `000` returns AAA 75 (subscriber not found).
