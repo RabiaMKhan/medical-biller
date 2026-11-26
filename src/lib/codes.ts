@@ -2,6 +2,8 @@
 // display labels for database enums. Safe to import in client components.
 import type {
   AdministrativeSex,
+  ClaimStatus,
+  ClaimType,
   CoveragePriority,
   EligibilityStatus,
   EncounterStatus,
@@ -141,3 +143,25 @@ export const US_STATES = [
   "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA",
   "WV", "WI", "WY", "AS", "GU", "MP", "PR", "VI",
 ] as const;
+
+// ── Claims ──────────────────────────────────────────
+
+export const CLAIM_TYPE_LABELS: Record<ClaimType, string> = {
+  INSTITUTIONAL: "UB-04 · 837I",
+  PROFESSIONAL: "CMS-1500 · 837P",
+};
+
+export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
+  DRAFT: "Needs attention",
+  SCRUBBED: "Ready to submit",
+  SUBMITTED: "Submitted",
+  ACCEPTED: "Accepted",
+  REJECTED: "Rejected",
+  PAID: "Paid",
+  PARTIALLY_PAID: "Partially paid",
+  DENIED: "Denied",
+  APPEALED: "Appealed",
+  CLOSED: "Closed",
+};
+
+export const CLAIM_TYPE_CODES = codesOf(CLAIM_TYPE_LABELS);

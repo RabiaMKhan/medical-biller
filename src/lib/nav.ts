@@ -30,7 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Patients", href: "/patients", icon: "patients", section: "Work", permission: { patient: ["read"] }, ready: true },
   { label: "Encounters", href: "/encounters", icon: "encounters", section: "Work", permission: { encounter: ["read"] }, ready: true },
   { label: "Coding queue", href: "/coding", icon: "coding", section: "Work", permission: { coding: ["read"] }, ready: true },
-  { label: "Claims", href: "/claims", icon: "claims", section: "Work", permission: { claim: ["read"] }, ready: false },
+  { label: "Claims", href: "/claims", icon: "claims", section: "Work", permission: { claim: ["read"] }, ready: true },
   { label: "Payments", href: "/payments", icon: "payments", section: "Work", permission: { payment: ["read"] }, ready: false },
   { label: "Denials", href: "/denials", icon: "denials", section: "Work", permission: { denial: ["read"] }, ready: false },
   { label: "Reports", href: "/reports", icon: "reports", section: "Insights", permission: { report: ["read"] }, ready: false },

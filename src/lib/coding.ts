@@ -56,12 +56,13 @@ export const canEditDiagnoses = (status: EncounterStatus) => status === "DISCHAR
 
 // ── Charges ─────────────────────────────────────────
 
-type LineForTotals = { revenueCode: string; quantity: number; totalCents: number };
+type LineForTotals = { revenueCode: string | null; quantity: number; totalCents: number };
 
-/** UB-04 style summary: one row per revenue code (FL 42), with units (FL 46) and total (FL 47). */
+/** UB-04 style summary of the facility lines: one row per revenue code (FL 42), with units (FL 46) and total (FL 47). */
 export function summarizeByRevenueCode(lines: readonly LineForTotals[]) {
   const byCode = new Map<string, { revenueCode: string; units: number; totalCents: number }>();
   for (const line of lines) {
+    if (!line.revenueCode) continue; // professional lines have no revenue code
     const row = byCode.get(line.revenueCode) ?? { revenueCode: line.revenueCode, units: 0, totalCents: 0 };
     row.units += line.quantity;
     row.totalCents += line.totalCents;

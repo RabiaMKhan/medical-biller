@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { fieldAria, FormField } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { isExternalCauseCode, MAX_FACILITY_DIAGNOSES, MAX_PROFESSIONAL_DIAGNOSES } from "@/lib/coding";
 import type { ChargeableItem } from "@/lib/data/coding";
+import type { ProviderOption } from "@/lib/data/reference";
 import { applyFieldErrors } from "@/lib/form";
 import { formatIcd10 } from "@/lib/identifiers";
 import { formatCents } from "@/lib/money";
@@ -243,22 +244,36 @@ export function AddChargeForm({
   defaultServiceDate,
   minDate,
   maxDate,
+  providers,
+  attendingProviderId,
 }: {
   encounterId: string;
   items: ChargeableItem[];
   defaultServiceDate: string;
   minDate: string;
   maxDate: string;
+  providers: ProviderOption[];
+  attendingProviderId: string;
 }) {
   const [formError, setFormError] = useState<string | null>(null);
-  const empty: ChargeInput = { chargeCode: "", quantity: "1", serviceDate: defaultServiceDate, modifiers: "" };
+  const empty: ChargeInput = {
+    chargeCode: "",
+    quantity: "1",
+    serviceDate: defaultServiceDate,
+    modifiers: "",
+    renderingProviderId: attendingProviderId, // most doctor charges are the attending's
+  };
   const {
     register,
     handleSubmit,
     setError,
     reset,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<ChargeInput>({ resolver: zodResolver(chargeSchema, undefined, { raw: true }), defaultValues: empty });
+  const chargeCode = useWatch({ control, name: "chargeCode" });
+  const chosen = items.find((item) => item.chargeCode === chargeCode);
+  const professional = chosen?.chargeType === "PROFESSIONAL";
 
   async function onSubmit(values: ChargeInput) {
     setFormError(null);
@@ -271,7 +286,10 @@ export function AddChargeForm({
     reset(empty);
   }
 
-  const groups = Object.entries(Object.groupBy(items, (item) => item.department.name));
+  // Facility items first, then the doctors' fee schedule, each grouped by department.
+  const groups = Object.entries(
+    Object.groupBy(items, (item) => `${item.chargeType === "PROFESSIONAL" ? "Doctor (professional)" : "Hospital (facility)"} · ${item.department.name}`),
+  );
   const err = (name: keyof ChargeInput) => errors[name]?.message;
 
   return (
@@ -297,6 +315,23 @@ export function AddChargeForm({
             ))}
           </NativeSelect>
         </FormField>
+        {professional && (
+          <FormField
+            id="renderingProviderId"
+            label="Rendering provider (who did the service)"
+            error={err("renderingProviderId")}
+            className="min-w-0 md:col-span-4"
+          >
+            <NativeSelect className="w-full" {...fieldAria("renderingProviderId", err("renderingProviderId"))} {...register("renderingProviderId")}>
+              {providers.map((p) => (
+                <NativeSelectOption key={p.id} value={p.id}>
+                  {p.lastName}, {p.firstName} {p.credential} · {p.specialty}
+                  {p.id === attendingProviderId ? " (attending)" : ""}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FormField>
+        )}
         <FormField id="quantity" label="Units" error={err("quantity")}>
           <Input inputMode="numeric" {...fieldAria("quantity", err("quantity"))} {...register("quantity")} />
         </FormField>
@@ -312,7 +347,8 @@ export function AddChargeForm({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        The price is the charge master price in effect on the service date, not today&apos;s price.
+        The price is the charge master price in effect on the service date, not today&apos;s price. Hospital lines go on the
+        UB-04; doctor lines go on that doctor&apos;s CMS-1500.
       </p>
     </form>
   );

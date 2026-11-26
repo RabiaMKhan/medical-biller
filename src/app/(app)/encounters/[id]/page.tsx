@@ -2,18 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PatientBanner } from "@/components/patient-banner";
-import { EncounterStatusBadge } from "@/components/status-badges";
+import { ClaimStatusBadge, EncounterStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ADMISSION_TYPES,
   CANCEL_REASONS,
+  CLAIM_TYPE_LABELS,
   DISCHARGE_STATUS,
   ENCOUNTER_TYPE_LABELS,
   POINT_OF_ORIGIN,
   PRIORITY_LABELS,
 } from "@/lib/codes";
+import { getEncounterClaims } from "@/lib/data/claims";
 import { getChargeSummary } from "@/lib/data/coding";
 import { getEncounter } from "@/lib/data/encounters";
 import { toHospitalDateTimeInput } from "@/lib/dates";
@@ -41,6 +43,7 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
   const canUpdate = can(user.role, { encounter: ["update"] }) && encounter.status === "ARRIVED";
   // Charges and codes are clinical and financial detail: only roles that may read them load them.
   const chargeSummary = can(user.role, { charge: ["read"] }) ? await getChargeSummary(user, encounter.id) : null;
+  const claims = can(user.role, { claim: ["read"] }) ? await getEncounterClaims(user, encounter.id) : null;
 
   return (
     <div className="grid gap-6">
@@ -155,6 +158,35 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
                 </>
               )}
             </dl>
+          </CardContent>
+        </Card>
+      )}
+
+      {claims && claims.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Claims</CardTitle>
+            <CardDescription>The hospital claim and one claim per doctor.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-2 text-sm">
+              {claims.map((claim) => (
+                <li key={claim.id} className="flex flex-wrap items-center gap-2">
+                  <Link href={`/claims/${claim.id}`} prefetch={false} className="font-mono underline">
+                    {claim.claimNumber}
+                  </Link>
+                  <span>{CLAIM_TYPE_LABELS[claim.type]}</span>
+                  {claim.renderingProvider && (
+                    <span className="text-muted-foreground">
+                      {claim.renderingProvider.lastName}, {claim.renderingProvider.credential}
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">{claim.payer.name}</span>
+                  <span className="tabular-nums">{formatCents(claim.totalChargeCents)}</span>
+                  <ClaimStatusBadge status={claim.status} />
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

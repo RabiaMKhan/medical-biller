@@ -40,6 +40,9 @@ model User {
   postedCharges     Charge[]
   addedDiagnoses    EncounterDiagnosis[]
   codedEncounters   Encounter[]
+  createdClaims     Claim[]              @relation("ClaimCreatedBy")
+  submittedClaims   Claim[]              @relation("ClaimSubmittedBy")
+  claimSubmissions  ClaimSubmission[]
 
   @@map("user")
 }
@@ -159,6 +162,9 @@ model Provider {
   updatedAt    DateTime           @updatedAt
 
   attendingEncounters Encounter[]
+  renderedCharges     Charge[]
+  renderedClaims      Claim[]     @relation("ClaimRenderingProvider")
+  attendedClaims      Claim[]     @relation("ClaimAttendingProvider")
 
   @@map("provider")
 }
@@ -189,6 +195,7 @@ model Payer {
   updatedAt         DateTime  @updatedAt
 
   coverages Coverage[]
+  claims    Claim[]
 
   @@map("payer")
 }
@@ -235,20 +242,28 @@ model RevenueCode {
 // A price change closes the current row (effectiveTo) and adds a new one, so history
 // is kept. A Postgres exclusion constraint stops two rows of one charge code from
 // covering the same date.
+// FACILITY charges are the hospital's (UB-04 / 837I, need a revenue code).
+// PROFESSIONAL charges are the doctor's fee schedule (CMS-1500 / 837P, need a rendering provider).
+enum ChargeType {
+  FACILITY
+  PROFESSIONAL
+}
+
 model ChargeMasterItem {
-  id              String    @id @default(uuid(7))
-  chargeCode      String // hospital's internal code, e.g. ED-LVL3
+  id              String     @id @default(uuid(7))
+  chargeCode      String // hospital's internal code, e.g. ED-LVL3, PRO-ED3
   description     String
+  chargeType      ChargeType @default(FACILITY)
   departmentId    String
-  revenueCode     String    @db.Char(4)
+  revenueCode     String?    @db.Char(4) // facility items only (CHECK constraint)
   procedureCodeId String?
   unitPriceCents  Int
-  effectiveFrom   DateTime  @db.Date
-  effectiveTo     DateTime? @db.Date
-  createdAt       DateTime  @default(now())
+  effectiveFrom   DateTime   @db.Date
+  effectiveTo     DateTime?  @db.Date
+  createdAt       DateTime   @default(now())
 
   department    Department     @relation(fields: [departmentId], references: [id])
-  revenue       RevenueCode    @relation(fields: [revenueCode], references: [code])
+  revenue       RevenueCode?   @relation(fields: [revenueCode], references: [code])
   procedureCode ProcedureCode? @relation(fields: [procedureCodeId], references: [id])
   charges       Charge[]
 
@@ -330,6 +345,7 @@ model Coverage {
   patient           Patient            @relation(fields: [patientId], references: [id])
   payer             Payer              @relation(fields: [payerId], references: [id])
   eligibilityChecks EligibilityCheck[]
+  claims            Claim[]
 
   // Only one active coverage per priority (one active primary, one active secondary...).
   @@unique([patientId, priority], where: { active: true }, map: "coverage_one_active_per_priority")
@@ -416,6 +432,7 @@ model Encounter {
   codedBy           User?                @relation(fields: [codedById], references: [id], onDelete: Restrict)
   charges           Charge[]
   diagnoses         EncounterDiagnosis[]
+  claims            Claim[]
 
   @@index([patientId])
   @@index([status, arrivedAt])
@@ -436,26 +453,30 @@ enum ChargeSource {
 // Price, revenue code and CPT/HCPCS are copied from the CDM row in effect on the
 // service date, so a later price change never alters a posted charge.
 model Charge {
-  id                 String       @id @default(uuid(7))
-  encounterId        String
-  chargeMasterItemId String
-  serviceDate        DateTime     @db.Date
-  quantity           Int // negative only on a reversal line
-  unitPriceCents     Int
-  totalCents         Int // quantity × unit price, enforced by a CHECK constraint
-  revenueCode        String       @db.Char(4)
-  procedureCode      String? // CPT/HCPCS
-  modifiers          String[] // up to 4, e.g. 25, 59, LT
-  source             ChargeSource
-  reversesChargeId   String?      @unique // a line can be reversed only once
-  postedById         String?
-  postedAt           DateTime     @default(now())
+  id                  String       @id @default(uuid(7))
+  encounterId         String
+  chargeMasterItemId  String
+  serviceDate         DateTime     @db.Date
+  quantity            Int // negative only on a reversal line
+  unitPriceCents      Int
+  totalCents          Int // quantity × unit price, enforced by a CHECK constraint
+  chargeType          ChargeType   @default(FACILITY)
+  revenueCode         String?      @db.Char(4) // facility lines
+  renderingProviderId String? // professional lines: the doctor who did the service
+  procedureCode       String? // CPT/HCPCS
+  modifiers           String[] // up to 4, e.g. 25, 59, LT
+  source              ChargeSource
+  reversesChargeId    String?      @unique // a line can be reversed only once
+  postedById          String?
+  postedAt            DateTime     @default(now())
 
-  encounter        Encounter        @relation(fields: [encounterId], references: [id])
-  chargeMasterItem ChargeMasterItem @relation(fields: [chargeMasterItemId], references: [id])
-  reverses         Charge?          @relation("ChargeReversal", fields: [reversesChargeId], references: [id], onDelete: Restrict)
-  reversedBy       Charge?          @relation("ChargeReversal")
-  postedBy         User?            @relation(fields: [postedById], references: [id], onDelete: Restrict)
+  encounter         Encounter        @relation(fields: [encounterId], references: [id])
+  chargeMasterItem  ChargeMasterItem @relation(fields: [chargeMasterItemId], references: [id])
+  renderingProvider Provider?        @relation(fields: [renderingProviderId], references: [id])
+  claimLines        ClaimLine[]
+  reverses          Charge?          @relation("ChargeReversal", fields: [reversesChargeId], references: [id], onDelete: Restrict)
+  reversedBy        Charge?          @relation("ChargeReversal")
+  postedBy          User?            @relation(fields: [postedById], references: [id], onDelete: Restrict)
 
   @@index([encounterId])
   @@map("charge")
@@ -478,6 +499,131 @@ model EncounterDiagnosis {
   @@unique([encounterId, sequence])
   @@unique([encounterId, diagnosisCodeId])
   @@map("encounter_diagnosis")
+}
+
+// ─────────────────────────────────────────────
+// Claims
+// ─────────────────────────────────────────────
+
+enum ClaimType {
+  INSTITUTIONAL // UB-04 / X12 837I, the hospital's facility claim
+  PROFESSIONAL // CMS-1500 / X12 837P, one per rendering doctor
+}
+
+enum ClaimStatus {
+  DRAFT // built, scrubber found errors (or not scrubbed yet)
+  SCRUBBED // passed the scrubber, ready to submit
+  SUBMITTED // sent to the clearinghouse in an 837 file
+  ACCEPTED
+  REJECTED
+  PAID
+  PARTIALLY_PAID
+  DENIED
+  APPEALED
+  CLOSED
+}
+
+enum EditSeverity {
+  ERROR // blocks submission
+  WARNING // biller should look, but can submit
+}
+
+// A claim is a snapshot: lines, codes and amounts are copied when it is built,
+// so the claim always shows exactly what was billed.
+model Claim {
+  id                  String      @id @default(uuid(7))
+  // Patient control number (837 CLM01, UB-04 FL 3a, CMS-1500 item 26).
+  claimNumber         String      @unique @default(dbgenerated("('CLM'::text || lpad((nextval('claim_number_seq'::regclass))::text, 9, '0'::text))"))
+  encounterId         String
+  coverageId          String
+  payerId             String
+  type                ClaimType
+  status              ClaimStatus @default(DRAFT)
+  frequencyCode       String      @default("1") @db.Char(1) // 1 original, 7 replacement, 8 void
+  billTypeCode        String?     @db.Char(4) // 837I: 0131 hospital outpatient
+  placeOfServiceCode  String?     @db.Char(2) // 837P: 23 ED, 22 on-campus outpatient hospital
+  attendingProviderId String
+  renderingProviderId String? // 837P
+  statementFrom       DateTime    @db.Date
+  statementTo         DateTime    @db.Date
+  totalChargeCents    Int
+  diagnosisCodes      String[] // ordered, principal first
+  priorAuthNumber     String?
+  createdById         String
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  scrubbedAt          DateTime?
+  submittedAt         DateTime?
+  submittedById       String?
+  submissionId        String?
+
+  encounter         Encounter        @relation(fields: [encounterId], references: [id])
+  coverage          Coverage         @relation(fields: [coverageId], references: [id])
+  payer             Payer            @relation(fields: [payerId], references: [id])
+  attendingProvider Provider         @relation("ClaimAttendingProvider", fields: [attendingProviderId], references: [id])
+  renderingProvider Provider?        @relation("ClaimRenderingProvider", fields: [renderingProviderId], references: [id])
+  createdBy         User             @relation("ClaimCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy       User?            @relation("ClaimSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  submission        ClaimSubmission? @relation(fields: [submissionId], references: [id])
+  lines             ClaimLine[]
+  edits             ClaimEdit[]
+
+  @@index([status, createdAt])
+  @@index([encounterId])
+  @@map("claim")
+}
+
+model ClaimLine {
+  id                String   @id @default(uuid(7))
+  claimId           String
+  lineNumber        Int
+  chargeId          String? // the charge line it came from
+  revenueCode       String?  @db.Char(4) // 837I
+  procedureCode     String? // CPT/HCPCS
+  modifiers         String[]
+  serviceDate       DateTime @db.Date
+  units             Int
+  chargeCents       Int
+  diagnosisPointers Int[] // 837P: up to 4 pointers into the claim's diagnosis list (1-based)
+
+  claim  Claim   @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  charge Charge? @relation(fields: [chargeId], references: [id])
+
+  @@unique([claimId, lineNumber])
+  @@map("claim_line")
+}
+
+// Scrubber findings from the latest run. Replaced each time the claim is scrubbed.
+model ClaimEdit {
+  id         String       @id @default(uuid(7))
+  claimId    String
+  rule       String // e.g. TIMELY_FILING_SOON
+  severity   EditSeverity
+  message    String
+  lineNumber Int?
+  createdAt  DateTime     @default(now())
+
+  claim Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("claim_edit")
+}
+
+// One X12 interchange (ISA … IEA) sent to the clearinghouse. Kept as sent.
+model ClaimSubmission {
+  id                       String    @id @default(uuid(7))
+  interchangeControlNumber Int       @unique @default(autoincrement()) // ISA13
+  type                     ClaimType
+  fileName                 String
+  content                  String
+  claimCount               Int
+  createdById              String
+  createdAt                DateTime  @default(now())
+
+  createdBy User    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  claims    Claim[]
+
+  @@map("claim_submission")
 }
 
 // ─────────────────────────────────────────────

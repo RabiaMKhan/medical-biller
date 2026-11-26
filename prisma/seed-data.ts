@@ -275,3 +275,53 @@ export const CODING_PROFILES: Record<string, CodingProfile> = {
 export const CLINIC_PROFILE_OVERRIDES: Record<string, CodingProfile> = {
   "Sore throat": { charges: [["CLN-EST3", 1], ["LAB-STREP", 1]], diagnoses: [["J020"], ["J029"]] },
 };
+
+// ── Professional fee schedule (milestone 4) ──────────
+// The doctors' price list: billed on the CMS-1500 / 837P, no revenue codes.
+// Imaging reads carry modifier 26 (professional component); the hospital bills
+// the technical side on its UB-04.
+export const PROFESSIONAL_CHARGES: Omit<ChargeSeed, "revenueCode">[] = [
+  { chargeCode: "PRO-ED1", department: "ED", code: "99281", system: "CPT", label: "ED physician visit, level 1", priceDollars: 95 },
+  { chargeCode: "PRO-ED2", department: "ED", code: "99282", system: "CPT", label: "ED physician visit, level 2", priceDollars: 160 },
+  { chargeCode: "PRO-ED3", department: "ED", code: "99283", system: "CPT", label: "ED physician visit, level 3", priceDollars: 260 },
+  { chargeCode: "PRO-ED4", department: "ED", code: "99284", system: "CPT", label: "ED physician visit, level 4", priceDollars: 420 },
+  { chargeCode: "PRO-ED5", department: "ED", code: "99285", system: "CPT", label: "ED physician visit, level 5", priceDollars: 610 },
+  { chargeCode: "PRO-REPAIR", department: "ED", code: "12002", system: "CPT", label: "Simple wound repair, physician", priceDollars: 310 },
+  { chargeCode: "PRO-SPLINT", department: "ED", code: "29515", system: "CPT", label: "Short leg splint, physician", priceDollars: 140 },
+  { chargeCode: "PRO-CLN-NEW3", department: "CLIN", code: "99203", system: "CPT", label: "Office visit, new patient, level 3", priceDollars: 190 },
+  { chargeCode: "PRO-CLN-NEW4", department: "CLIN", code: "99204", system: "CPT", label: "Office visit, new patient, level 4", priceDollars: 290 },
+  { chargeCode: "PRO-CLN-EST3", department: "CLIN", code: "99213", system: "CPT", label: "Office visit, established patient, level 3", priceDollars: 150 },
+  { chargeCode: "PRO-CLN-EST4", department: "CLIN", code: "99214", system: "CPT", label: "Office visit, established patient, level 4", priceDollars: 220 },
+  { chargeCode: "PRO-CXR2", department: "RAD", code: "71046", system: "CPT", label: "Chest X-ray read, 2 views", priceDollars: 65 },
+  { chargeCode: "PRO-ANK3", department: "RAD", code: "73610", system: "CPT", label: "Ankle X-ray read", priceDollars: 45 },
+  { chargeCode: "PRO-HND3", department: "RAD", code: "73130", system: "CPT", label: "Hand X-ray read", priceDollars: 45 },
+  { chargeCode: "PRO-CTHEAD", department: "RAD", code: "70450", system: "CPT", label: "CT head read", priceDollars: 180 },
+  { chargeCode: "PRO-CTABDP", department: "RAD", code: "74177", system: "CPT", label: "CT abdomen and pelvis read", priceDollars: 320 },
+  { chargeCode: "PRO-ECG", department: "CARD", code: "93010", system: "CPT", label: "ECG interpretation and report", priceDollars: 35 },
+];
+
+/** Procedure codes used only by the professional fee schedule. */
+export const PROFESSIONAL_ONLY_CODES: { code: string; system: "CPT"; label: string }[] = [
+  { code: "93010", system: "CPT", label: "ECG interpretation and report only" },
+];
+
+/** Facility charge → the doctor's charge for the same service, and who does the work. */
+export const PROFESSIONAL_FOR_FACILITY: Record<string, { chargeCode: string; renderedBy: "attending" | "radiologist"; modifiers?: string[] }> = {
+  "ED-LVL1": { chargeCode: "PRO-ED1", renderedBy: "attending" },
+  "ED-LVL2": { chargeCode: "PRO-ED2", renderedBy: "attending" },
+  "ED-LVL3": { chargeCode: "PRO-ED3", renderedBy: "attending" },
+  "ED-LVL4": { chargeCode: "PRO-ED4", renderedBy: "attending" },
+  "ED-LVL5": { chargeCode: "PRO-ED5", renderedBy: "attending" },
+  "ED-REPAIR": { chargeCode: "PRO-REPAIR", renderedBy: "attending" },
+  "ED-SPLINT": { chargeCode: "PRO-SPLINT", renderedBy: "attending" },
+  "CLN-NEW3": { chargeCode: "PRO-CLN-NEW3", renderedBy: "attending" },
+  "CLN-NEW4": { chargeCode: "PRO-CLN-NEW4", renderedBy: "attending" },
+  "CLN-EST3": { chargeCode: "PRO-CLN-EST3", renderedBy: "attending" },
+  "CLN-EST4": { chargeCode: "PRO-CLN-EST4", renderedBy: "attending" },
+  "RAD-CXR2": { chargeCode: "PRO-CXR2", renderedBy: "radiologist", modifiers: ["26"] },
+  "RAD-ANK3": { chargeCode: "PRO-ANK3", renderedBy: "radiologist", modifiers: ["26"] },
+  "RAD-HND3": { chargeCode: "PRO-HND3", renderedBy: "radiologist", modifiers: ["26"] },
+  "CT-HEAD": { chargeCode: "PRO-CTHEAD", renderedBy: "radiologist", modifiers: ["26"] },
+  "CT-ABDP": { chargeCode: "PRO-CTABDP", renderedBy: "radiologist", modifiers: ["26"] },
+  "CARD-ECG": { chargeCode: "PRO-ECG", renderedBy: "attending" },
+};

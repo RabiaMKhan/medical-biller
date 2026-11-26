@@ -30,6 +30,7 @@ export async function listChargeMaster(user: CurrentUser, filters: { department:
         id: true,
         chargeCode: true,
         description: true,
+        chargeType: true,
         unitPriceCents: true,
         effectiveFrom: true,
         effectiveTo: true,
@@ -51,6 +52,7 @@ export async function listChargeMaster(user: CurrentUser, filters: { department:
     return {
       chargeCode: latest.chargeCode,
       description: latest.description,
+      chargeType: latest.chargeType,
       department: latest.department,
       revenueCode: latest.revenueCode,
       procedureCode: latest.procedureCode,

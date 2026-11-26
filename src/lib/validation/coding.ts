@@ -17,6 +17,12 @@ export const chargeSchema = z.object({
     .transform(Number)
     .refine((units) => units >= 1, "Enter at least 1 unit"),
   serviceDate: requiredDate("the service date"),
+  // Required for professional (doctor) charges; the server checks it against the item type.
+  renderingProviderId: z
+    .string()
+    .trim()
+    .refine((value) => value === "" || z.uuid().safeParse(value).success, "Choose the rendering provider")
+    .transform((value) => value || null),
   modifiers: z
     .string()
     .superRefine((value, ctx) => {

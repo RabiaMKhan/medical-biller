@@ -100,11 +100,14 @@ describe("codingChecklist", () => {
 
 describe("coding schemas", () => {
   it("parses a charge line", () => {
-    expect(chargeSchema.parse({ chargeCode: "ED-LVL3", quantity: "2", serviceDate: "2026-11-20", modifiers: "25" })).toEqual({
+    expect(
+      chargeSchema.parse({ chargeCode: "ED-LVL3", quantity: "2", serviceDate: "2026-11-20", modifiers: "25", renderingProviderId: "" }),
+    ).toEqual({
       chargeCode: "ED-LVL3",
       quantity: 2,
       serviceDate: day("2026-11-20"),
       modifiers: ["25"],
+      renderingProviderId: null,
     });
   });
 

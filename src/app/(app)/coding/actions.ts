@@ -41,7 +41,7 @@ export async function addChargeAction(encounterId: unknown, input: unknown): Pro
   if (!id.success) return actionError("Encounter not found.");
   const parsed = chargeSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
-  const { chargeCode, quantity, serviceDate, modifiers } = parsed.data;
+  const { chargeCode, quantity, serviceDate, modifiers, renderingProviderId } = parsed.data;
 
   const encounter = await db.encounter.findUnique({
     where: { id: id.data },
@@ -63,10 +63,20 @@ export async function addChargeAction(encounterId: unknown, input: unknown): Pro
       effectiveFrom: { lte: serviceDate },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: serviceDate } }],
     },
-    select: { id: true, unitPriceCents: true, revenueCode: true, procedureCode: { select: { code: true } } },
+    select: { id: true, chargeType: true, unitPriceCents: true, revenueCode: true, procedureCode: { select: { code: true } } },
   });
   if (!item) {
     return actionError("Check the highlighted fields.", { chargeCode: ["This charge has no price on the service date"] });
+  }
+  // A doctor's charge must say which doctor did the work (837P rendering provider).
+  const professional = item.chargeType === "PROFESSIONAL";
+  if (professional) {
+    const provider = renderingProviderId
+      ? await db.provider.findUnique({ where: { id: renderingProviderId }, select: { active: true } })
+      : null;
+    if (!provider?.active) {
+      return actionError("Check the highlighted fields.", { renderingProviderId: ["Choose the doctor who did the service"] });
+    }
   }
   const totalCents = quantity * item.unitPriceCents;
   if (totalCents > MAX_LINE_TOTAL_CENTS) return actionError("Check the highlighted fields.", { quantity: ["The line total is too large"] });
@@ -80,7 +90,9 @@ export async function addChargeAction(encounterId: unknown, input: unknown): Pro
         quantity,
         unitPriceCents: item.unitPriceCents,
         totalCents,
-        revenueCode: item.revenueCode,
+        chargeType: item.chargeType,
+        revenueCode: professional ? null : item.revenueCode,
+        renderingProviderId: professional ? renderingProviderId : null,
         procedureCode: item.procedureCode?.code ?? null,
         modifiers,
         source: "MANUAL",
@@ -126,7 +138,9 @@ export async function reverseChargeAction(encounterId: unknown, chargeId: unknow
           quantity: -original.quantity,
           unitPriceCents: original.unitPriceCents,
           totalCents: -original.totalCents,
+          chargeType: original.chargeType,
           revenueCode: original.revenueCode,
+          renderingProviderId: original.renderingProviderId,
           procedureCode: original.procedureCode,
           modifiers: original.modifiers,
           source: "MANUAL",

@@ -82,7 +82,7 @@ export async function getCodingWorkspace(user: CurrentUser, encounterId: string)
       codedBy: { select: { name: true } },
       patient: { select: { id: true, mrn: true, firstName: true, middleName: true, lastName: true, dateOfBirth: true, sex: true } },
       department: { select: { name: true } },
-      attendingProvider: { select: { firstName: true, lastName: true, credential: true } },
+      attendingProvider: { select: { id: true, firstName: true, lastName: true, credential: true } },
       diagnoses: {
         orderBy: { sequence: "asc" },
         select: { sequence: true, diagnosisCode: { select: { code: true, description: true } } },
@@ -95,10 +95,12 @@ export async function getCodingWorkspace(user: CurrentUser, encounterId: string)
           quantity: true,
           unitPriceCents: true,
           totalCents: true,
+          chargeType: true,
           revenueCode: true,
           procedureCode: true,
           modifiers: true,
           source: true,
+          renderingProvider: { select: { lastName: true, credential: true } },
           reversesChargeId: true,
           postedAt: true,
           postedBy: { select: { name: true } },
@@ -152,10 +154,11 @@ export function listChargeableItems() {
   const today = hospitalToday();
   return db.chargeMasterItem.findMany({
     where: { effectiveFrom: { lte: today }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }] },
-    orderBy: [{ department: { name: "asc" } }, { chargeCode: "asc" }],
+    orderBy: [{ chargeType: "asc" }, { department: { name: "asc" } }, { chargeCode: "asc" }],
     select: {
       chargeCode: true,
       description: true,
+      chargeType: true,
       unitPriceCents: true,
       revenueCode: true,
       department: { select: { name: true } },

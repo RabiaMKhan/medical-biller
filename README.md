@@ -11,8 +11,8 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 | 1. Setup, database, auth with 6 roles, app shell, seed data, audit log | ✅ Done |
 | 2. Patients, insurance coverage, eligibility (mock 270/271), encounters | ✅ Done |
 | 3. Charge master, charge capture, coding | ✅ Done |
-| 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | Next |
-| 5. 835 remittance import, payment posting, ledger, denials | Planned |
+| 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | ✅ Done |
+| 5. 835 remittance import, payment posting, ledger, denials | Next |
 | 6. Patient statements, KPI reports, audit log screen | Planned |
 | 7. MFA, tests, deploy | Planned |
 
@@ -62,11 +62,14 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | Charges are a ledger | A **database trigger** blocks UPDATE and DELETE on charge lines. Mistakes are cancelled with a reversal line (negative quantity), which can happen only once per line |
 | Charge math | CHECK constraints: total = quantity × unit price, at most 4 modifiers, reversal lines must be negative |
 | Price history | A CDM price change closes the old row and adds a new one from a future date. A Postgres **exclusion constraint** (`btree_gist`) stops two prices for one charge code covering the same day. Each charge copies the price in effect on its service date |
+| Facility vs doctor charges | CHECK constraints: hospital (facility) lines need a revenue code; doctor (professional) lines need a rendering provider |
+| Submitted claims | A **trigger** stops a submitted claim from being deleted and its lines from changing. Corrections will go out as replacement claims (frequency 7, milestone 5) |
+| X12 files | Every 837 passes an envelope check (ISA/IEA, GS/GE, ST/SE counts, HL tree) before it is saved; ISA13 comes from a sequence |
 | Coding rules | Principal diagnosis required and never an external cause code (V00–Y99); up to 25 diagnoses (837I), first 12 used on the 837P; coding locks when complete and can be reopened until billed |
 
 ## Tech stack
 
-Next.js 16 (App Router) · TypeScript · PostgreSQL 18 · Prisma 7 · Better Auth · Tailwind CSS 4 · shadcn/ui · React Hook Form + Zod · Jest + React Testing Library
+Next.js 16 (App Router) · TypeScript · PostgreSQL 18 · Prisma 7 · Better Auth · Tailwind CSS 4 · shadcn/ui · React Hook Form + Zod · pdf-lib · Jest + React Testing Library
 
 ## Getting started
 
@@ -111,6 +114,8 @@ src/
     patient-search.ts  parses "smith 03/14/1980", MRNs and account numbers
     eligibility.ts     mock payer for 270/271 eligibility checks
     coding.ts          coding checklist, modifiers, ICD-10 rules, revenue code totals
+    claims/            build (837I + one 837P per doctor), scrubber rules, UB-04 / CMS-1500 PDFs
+    x12/               X12 837I / 837P writer and envelope checker
     validation/        Zod schemas shared by forms and server actions
     data/              data access layer: role check + audit on every PHI read
   app/
@@ -120,6 +125,7 @@ src/
       encounters/      work queues, register, discharge, cancel
       coding/          coding queue (DNFB), coding workspace, charge capture
       admin/charge-master/  price list with history and scheduled price changes
+      claims/          ready to bill, scrubber results, submit, PDF and 837 downloads
 docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 ```
 
@@ -128,4 +134,5 @@ docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 - ICD-10-CM and HCPCS Level II codes are public. CPT codes use the app's own short labels, because official CPT descriptors are copyrighted by the AMA.
 - Phone numbers use the reserved 555-01xx range and emails use the reserved `.example` and `example.com` domains.
 - `npm run db:seed` is safe to run again: it adds new ICD-10 codes, and seeds charges ("charge drops" from department systems) and finished coding for older visits only once.
+- Claim PDFs are data facsimiles with the UB-04 form locator (FL) and CMS-1500 item numbers, not copies of the official red forms (NUBC and NUCC own those layouts). 837 files are marked as test (ISA15 = T) and go to a demo clearinghouse.
 - Eligibility checks use a mock payer. To see the error cases: a Medicare member ID that isn't a valid MBI returns AAA 72, and any member ID ending in `000` returns AAA 75 (subscriber not found).

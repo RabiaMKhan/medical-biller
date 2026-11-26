@@ -17,6 +17,9 @@ import {
   CLINIC_COMPLAINTS,
   CLINIC_PROFILE_OVERRIDES,
   CODING_PROFILES,
+  PROFESSIONAL_CHARGES,
+  PROFESSIONAL_FOR_FACILITY,
+  PROFESSIONAL_ONLY_CODES,
   DEPARTMENTS,
   DIAGNOSES,
   ED_COMPLAINTS,
@@ -402,6 +405,94 @@ async function seedChargesAndCoding() {
   return { charges: charges.length, diagnoses: diagnoses.length, coded: coded.length };
 }
 
+/** Adds any professional fee schedule items that don't exist yet. */
+async function seedProfessionalFeeSchedule() {
+  await db.procedureCode.createMany({
+    data: PROFESSIONAL_ONLY_CODES.map((c) => ({ code: c.code, system: c.system, shortLabel: c.label })),
+    skipDuplicates: true,
+  });
+  const existing = new Set((await db.chargeMasterItem.findMany({ select: { chargeCode: true } })).map((r) => r.chargeCode));
+  const missing = PROFESSIONAL_CHARGES.filter((item) => !existing.has(item.chargeCode));
+  if (missing.length === 0) return 0;
+
+  const departmentId = Object.fromEntries((await db.department.findMany({ select: { id: true, code: true } })).map((d) => [d.code, d.id]));
+  const procedureId = Object.fromEntries((await db.procedureCode.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]));
+  await db.chargeMasterItem.createMany({
+    data: missing.map((item) => ({
+      chargeCode: item.chargeCode,
+      description: item.label,
+      chargeType: "PROFESSIONAL" as const,
+      departmentId: departmentId[item.department],
+      revenueCode: null,
+      procedureCodeId: procedureId[item.code],
+      unitPriceCents: Math.round(item.priceDollars * 100),
+      effectiveFrom: new Date(Date.UTC(new Date().getUTCFullYear() - 1, 0, 1)),
+    })),
+  });
+  return missing.length;
+}
+
+/**
+ * The doctors' side of each seeded visit: for every facility E/M, procedure, imaging
+ * study or ECG, the matching professional charge, rendered by the attending doctor
+ * or (for imaging reads) the radiologist. Runs once.
+ */
+async function seedProfessionalCharges() {
+  const radiologist = await db.provider.findFirstOrThrow({ where: { specialty: "Diagnostic Radiology" }, select: { id: true } });
+  const cdm = await db.chargeMasterItem.findMany({
+    where: { chargeType: "PROFESSIONAL" },
+    include: { procedureCode: { select: { code: true } } },
+  });
+  const encounters = await db.encounter.findMany({
+    where: { status: { in: ["DISCHARGED", "CODED"] }, charges: { some: { source: "INTERFACE" } } },
+    select: {
+      id: true,
+      attendingProviderId: true,
+      charges: {
+        where: { source: "INTERFACE", chargeType: "FACILITY" },
+        select: { serviceDate: true, postedAt: true, chargeMasterItem: { select: { chargeCode: true } } },
+      },
+    },
+  });
+
+  const lines: Prisma.ChargeCreateManyInput[] = [];
+  for (const encounter of encounters) {
+    const facilityCodes = encounter.charges.map((c) => c.chargeMasterItem.chargeCode);
+    // NCCI: an E/M billed with a procedure on the same day needs modifier 25.
+    const hasProcedure = facilityCodes.some((code) => code === "ED-REPAIR" || code === "ED-SPLINT");
+
+    for (const charge of encounter.charges) {
+      const mapping = PROFESSIONAL_FOR_FACILITY[charge.chargeMasterItem.chargeCode];
+      if (!mapping) continue;
+      const item = cdm.find(
+        (row) =>
+          row.chargeCode === mapping.chargeCode &&
+          row.effectiveFrom <= charge.serviceDate &&
+          (!row.effectiveTo || row.effectiveTo >= charge.serviceDate),
+      );
+      if (!item) throw new Error(`No professional price for ${mapping.chargeCode}`);
+      const isEm = /^PRO-(ED\d|CLN-)/.test(mapping.chargeCode);
+      lines.push({
+        encounterId: encounter.id,
+        chargeMasterItemId: item.id,
+        serviceDate: charge.serviceDate,
+        quantity: 1,
+        unitPriceCents: item.unitPriceCents,
+        totalCents: item.unitPriceCents,
+        chargeType: "PROFESSIONAL",
+        revenueCode: null,
+        renderingProviderId: mapping.renderedBy === "radiologist" ? radiologist.id : encounter.attendingProviderId,
+        procedureCode: item.procedureCode?.code ?? null,
+        modifiers: [...(mapping.modifiers ?? []), ...(isEm && hasProcedure ? ["25"] : [])],
+        source: "INTERFACE",
+        postedAt: new Date(charge.postedAt.getTime() + 30 * 60_000),
+      });
+    }
+  }
+  await db.charge.createMany({ data: lines });
+  return lines.length;
+}
+
 async function main() {
   if (await db.facility.count()) {
     console.log("Base data already exists (run `npm run db:reset` to start over). Adding anything new.");
@@ -422,11 +513,16 @@ async function main() {
 
   const newCodes = await seedCodeSets();
   const coding = (await db.charge.count()) === 0 ? await seedChargesAndCoding() : null;
+  const newProfessionalItems = await seedProfessionalFeeSchedule();
+  const professionalLines =
+    (await db.charge.count({ where: { chargeType: "PROFESSIONAL" } })) === 0 ? await seedProfessionalCharges() : null;
   console.table({
     "new diagnosis codes": newCodes,
     "charge lines": coding?.charges ?? "already seeded",
     "diagnosis lines": coding?.diagnoses ?? "already seeded",
     "encounters coded": coding?.coded ?? "already seeded",
+    "new professional fee items": newProfessionalItems,
+    "professional charge lines": professionalLines ?? "already seeded",
   });
 }
 

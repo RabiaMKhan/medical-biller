@@ -17,6 +17,7 @@ import {
   summarizeByRevenueCode,
 } from "@/lib/coding";
 import { getCodingWorkspace, listChargeableItems } from "@/lib/data/coding";
+import { listActiveProviders } from "@/lib/data/reference";
 import { toDateInput } from "@/lib/dates";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
 import { formatCents } from "@/lib/money";
@@ -38,7 +39,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
   const canCode = can(user.role, { coding: ["update"] });
   const canPostCharges = can(user.role, { charge: ["create"] }) && canCaptureCharges(ws.status);
   const diagnosesEditable = canCode && canEditDiagnoses(ws.status);
-  const items = canPostCharges ? await listChargeableItems() : [];
+  const [items, providers] = canPostCharges ? await Promise.all([listChargeableItems(), listActiveProviders()]) : [[], []];
 
   const checks = codingChecklist({
     diagnosisCodes: ws.diagnoses.map((d) => d.diagnosisCode.code),
@@ -47,6 +48,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
   });
   const byRevenueCode = summarizeByRevenueCode(ws.charges);
   const totalCents = ws.charges.reduce((sum, line) => sum + line.totalCents, 0);
+  const facilityCents = byRevenueCode.reduce((sum, row) => sum + row.totalCents, 0);
   const provider = ws.attendingProvider;
 
   return (
@@ -166,6 +168,8 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
               defaultServiceDate={toDateInput(ws.serviceWindow.from)}
               minDate={toDateInput(ws.serviceWindow.from)}
               maxDate={toDateInput(ws.serviceWindow.to)}
+              providers={providers}
+              attendingProviderId={ws.attendingProvider.id}
             />
           )}
 
@@ -178,6 +182,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
                   <TableRow>
                     <TableHead>Service date</TableHead>
                     <TableHead>Charge</TableHead>
+                    <TableHead>Type</TableHead>
                     <TableHead>Rev code</TableHead>
                     <TableHead>CPT/HCPCS</TableHead>
                     <TableHead>Modifiers</TableHead>
@@ -209,7 +214,21 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
                             </Badge>
                           )}
                         </TableCell>
-                        <TableCell className="font-mono text-xs">{line.revenueCode}</TableCell>
+                        <TableCell className="text-xs">
+                          {line.chargeType === "PROFESSIONAL" ? (
+                            <>
+                              Doctor
+                              {line.renderingProvider && (
+                                <span className="block text-muted-foreground">
+                                  {line.renderingProvider.lastName}, {line.renderingProvider.credential}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            "Hospital"
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{line.revenueCode ?? ""}</TableCell>
                         <TableCell className="font-mono text-xs">{line.procedureCode ?? ""}</TableCell>
                         <TableCell className="font-mono text-xs">{line.modifiers.join(" ")}</TableCell>
                         <TableCell className="text-right tabular-nums">{line.quantity}</TableCell>
@@ -240,7 +259,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
 
           {byRevenueCode.length > 0 && (
             <div className="ml-auto w-full max-w-sm">
-              <p className="mb-1 text-sm font-medium">By revenue code (UB-04 FL 42, 46, 47)</p>
+              <p className="mb-1 text-sm font-medium">Hospital lines by revenue code (UB-04 FL 42, 46, 47)</p>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -262,7 +281,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
                   <TableRow>
                     <TableCell>0001 Total</TableCell>
                     <TableCell />
-                    <TableCell className="text-right tabular-nums">{formatCents(totalCents)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatCents(facilityCents)}</TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>

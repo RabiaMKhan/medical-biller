@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -100,9 +101,16 @@ export default async function ChargeMasterPage({ searchParams }: PageProps<"/adm
             {entries.map((entry) => (
               <TableRow key={entry.chargeCode} className="align-top">
                 <TableCell className="font-mono text-xs">{entry.chargeCode}</TableCell>
-                <TableCell>{entry.description}</TableCell>
+                <TableCell>
+                  {entry.description}
+                  {entry.chargeType === "PROFESSIONAL" && (
+                    <Badge variant="outline" className="ml-2 font-normal">
+                      Doctor fee
+                    </Badge>
+                  )}
+                </TableCell>
                 <TableCell>{entry.department.name}</TableCell>
-                <TableCell className="font-mono text-xs">{entry.revenueCode}</TableCell>
+                <TableCell className="font-mono text-xs">{entry.revenueCode ?? ""}</TableCell>
                 <TableCell className="font-mono text-xs">
                   {entry.procedureCode ? `${entry.procedureCode.code}` : ""}
                   {entry.procedureCode && <span className="block font-sans text-muted-foreground">{entry.procedureCode.system}</span>}
