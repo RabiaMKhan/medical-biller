@@ -29,14 +29,14 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: "dashboard", section: "Work", ready: true },
   { label: "Patients", href: "/patients", icon: "patients", section: "Work", permission: { patient: ["read"] }, ready: true },
   { label: "Encounters", href: "/encounters", icon: "encounters", section: "Work", permission: { encounter: ["read"] }, ready: true },
-  { label: "Coding queue", href: "/coding", icon: "coding", section: "Work", permission: { coding: ["update"] }, ready: false },
+  { label: "Coding queue", href: "/coding", icon: "coding", section: "Work", permission: { coding: ["read"] }, ready: true },
   { label: "Claims", href: "/claims", icon: "claims", section: "Work", permission: { claim: ["read"] }, ready: false },
   { label: "Payments", href: "/payments", icon: "payments", section: "Work", permission: { payment: ["read"] }, ready: false },
   { label: "Denials", href: "/denials", icon: "denials", section: "Work", permission: { denial: ["read"] }, ready: false },
   { label: "Reports", href: "/reports", icon: "reports", section: "Insights", permission: { report: ["read"] }, ready: false },
   { label: "Audit log", href: "/audit-log", icon: "audit", section: "Insights", permission: { auditLog: ["read"] }, ready: false },
   { label: "Users", href: "/admin/users", icon: "users", section: "Admin", permission: { user: ["list"] }, ready: false },
-  { label: "Charge master", href: "/admin/charge-master", icon: "chargeMaster", section: "Admin", permission: { chargeMaster: ["update"] }, ready: false },
+  { label: "Charge master", href: "/admin/charge-master", icon: "chargeMaster", section: "Admin", permission: { chargeMaster: ["update"] }, ready: true },
   { label: "Payers", href: "/admin/payers", icon: "payers", section: "Admin", permission: { payer: ["update"] }, ready: false },
 ];
 

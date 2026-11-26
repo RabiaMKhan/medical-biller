@@ -8,12 +8,15 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient } from "../src/generated/prisma/client";
 import type { Prisma } from "../src/generated/prisma/client";
+import { hospitalToday } from "../src/lib/dates";
 import { DEMO_USERS } from "../src/lib/demo";
 import { npiFromBase } from "../src/lib/identifiers";
 import { ROLE_NAMES } from "../src/lib/permissions";
 import {
   CHARGES,
   CLINIC_COMPLAINTS,
+  CLINIC_PROFILE_OVERRIDES,
+  CODING_PROFILES,
   DEPARTMENTS,
   DIAGNOSES,
   ED_COMPLAINTS,
@@ -114,7 +117,6 @@ async function seedReferenceData() {
   });
   const procedureId = Object.fromEntries(procedureCodes.map((p) => [p.code, p.id]));
 
-  await db.diagnosisCode.createMany({ data: DIAGNOSES.map(([code, description]) => ({ code, description })) });
 
   await db.chargeMasterItem.createMany({
     data: CHARGES.map((c) => ({
@@ -124,7 +126,8 @@ async function seedReferenceData() {
       revenueCode: c.revenueCode,
       procedureCodeId: procedureId[c.code],
       unitPriceCents: Math.round(c.priceDollars * 100),
-      effectiveFrom: new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1)),
+      // Jan 1 of last year, so every seeded visit (up to 60 days back) has a price.
+      effectiveFrom: new Date(Date.UTC(new Date().getUTCFullYear() - 1, 0, 1)),
     })),
   });
 
@@ -313,25 +316,117 @@ async function seedEncounters(
   await db.encounter.createMany({ data: drafts });
 }
 
-async function main() {
-  if (await db.facility.count()) {
-    console.log("Database already has data. Run `npm run db:reset` to wipe it and seed again.");
-    return;
+/** Code sets grow over time, so they are added on every run (existing codes are skipped). */
+async function seedCodeSets() {
+  const { count } = await db.diagnosisCode.createMany({
+    data: DIAGNOSES.map(([code, description]) => ({ code, description })),
+    skipDuplicates: true,
+  });
+  return count;
+}
+
+/**
+ * Charges "dropped" by department systems for each visit, and finished coding for
+ * most visits discharged more than 3 days ago. Recent and some older visits stay
+ * in the coding queue, like a real backlog (DNFB).
+ */
+async function seedChargesAndCoding() {
+  faker.seed(3030);
+  const coder = await db.user.findFirstOrThrow({ where: { role: "coder" }, select: { id: true } });
+  const cdm = await db.chargeMasterItem.findMany({ include: { procedureCode: { select: { code: true } } } });
+  const diagnosisIds = new Map((await db.diagnosisCode.findMany({ select: { id: true, code: true } })).map((d) => [d.code, d.id]));
+  const encounters = await db.encounter.findMany({
+    where: { status: { in: ["ARRIVED", "DISCHARGED"] } },
+    select: { id: true, type: true, status: true, arrivedAt: true, dischargedAt: true, chiefComplaint: true },
+    orderBy: { arrivedAt: "asc" },
+  });
+
+  const priceOn = (chargeCode: string, day: Date) => {
+    const item = cdm.find(
+      (row) => row.chargeCode === chargeCode && row.effectiveFrom <= day && (!row.effectiveTo || row.effectiveTo >= day),
+    );
+    if (!item) throw new Error(`No CDM price for ${chargeCode} on ${day.toISOString().slice(0, 10)}`);
+    return item;
+  };
+
+  const now = Date.now();
+  const charges: Prisma.ChargeCreateManyInput[] = [];
+  const diagnoses: Prisma.EncounterDiagnosisCreateManyInput[] = [];
+  const coded: { id: string; codedAt: Date }[] = [];
+
+  for (const encounter of encounters) {
+    const complaint = encounter.chiefComplaint ?? "";
+    const profile = (encounter.type === "OUTPATIENT" ? CLINIC_PROFILE_OVERRIDES[complaint] : undefined) ?? CODING_PROFILES[complaint];
+    if (!profile) continue;
+    const serviceDate = hospitalToday(encounter.arrivedAt);
+    const stillInDepartment = encounter.status === "ARRIVED";
+
+    for (const [chargeCode, quantity, modifiers = []] of profile.charges) {
+      // The ED level and procedures are charged at discharge; labs and imaging drop right away.
+      if (stillInDepartment && /^(ED-|CLN-)/.test(chargeCode)) continue;
+      const item = priceOn(chargeCode, serviceDate);
+      charges.push({
+        encounterId: encounter.id,
+        chargeMasterItemId: item.id,
+        serviceDate,
+        quantity,
+        unitPriceCents: item.unitPriceCents,
+        totalCents: quantity * item.unitPriceCents,
+        revenueCode: item.revenueCode,
+        procedureCode: item.procedureCode?.code ?? null,
+        modifiers,
+        source: "INTERFACE",
+        postedAt: new Date(Math.min(now, encounter.arrivedAt.getTime() + faker.number.int({ min: 20, max: 180 }) * 60_000)),
+      });
+    }
+
+    const dischargedDaysAgo = encounter.dischargedAt ? (now - encounter.dischargedAt.getTime()) / DAY_MS : 0;
+    if (encounter.status === "DISCHARGED" && dischargedDaysAgo > 3 && chance(0.85)) {
+      const codedAt = new Date(encounter.dischargedAt!.getTime() + faker.number.int({ min: 1, max: 3 }) * DAY_MS);
+      pick(profile.diagnoses).forEach((code, index) => {
+        const diagnosisCodeId = diagnosisIds.get(code);
+        if (!diagnosisCodeId) throw new Error(`Diagnosis code ${code} is not seeded`);
+        diagnoses.push({ encounterId: encounter.id, diagnosisCodeId, sequence: index + 1, addedById: coder.id, addedAt: codedAt });
+      });
+      coded.push({ id: encounter.id, codedAt });
+    }
   }
 
-  await seedStaff();
-  const ref = await seedReferenceData();
-  const { patients, coverageCount } = await seedPatients(ref.payers);
-  await seedEncounters(patients, ref);
+  await db.charge.createMany({ data: charges });
+  await db.encounterDiagnosis.createMany({ data: diagnoses });
+  await db.$transaction(
+    coded.map(({ id, codedAt }) =>
+      db.encounter.update({ where: { id }, data: { status: "CODED", codedAt, codedById: coder.id } }),
+    ),
+  );
+  return { charges: charges.length, diagnoses: diagnoses.length, coded: coded.length };
+}
 
+async function main() {
+  if (await db.facility.count()) {
+    console.log("Base data already exists (run `npm run db:reset` to start over). Adding anything new.");
+  } else {
+    await seedStaff();
+    const ref = await seedReferenceData();
+    const { patients, coverageCount } = await seedPatients(ref.payers);
+    await seedEncounters(patients, ref);
+    console.table({
+      staff: ROLE_NAMES.length,
+      payers: ref.payers.length,
+      "charge master items": CHARGES.length,
+      patients: patients.length,
+      coverages: coverageCount,
+      encounters: ENCOUNTER_COUNT,
+    });
+  }
+
+  const newCodes = await seedCodeSets();
+  const coding = (await db.charge.count()) === 0 ? await seedChargesAndCoding() : null;
   console.table({
-    staff: ROLE_NAMES.length,
-    payers: ref.payers.length,
-    "charge master items": CHARGES.length,
-    "diagnosis codes": DIAGNOSES.length,
-    patients: patients.length,
-    coverages: coverageCount,
-    encounters: ENCOUNTER_COUNT,
+    "new diagnosis codes": newCodes,
+    "charge lines": coding?.charges ?? "already seeded",
+    "diagnosis lines": coding?.diagnoses ?? "already seeded",
+    "encounters coded": coding?.coded ?? "already seeded",
   });
 }
 

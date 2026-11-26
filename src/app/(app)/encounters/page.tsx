@@ -87,7 +87,7 @@ export default async function EncountersPage({ searchParams }: PageProps<"/encou
       {rows.length === 0 ? (
         <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No encounters in this queue.</p>
       ) : (
-        <div className="rounded-lg border">
+        <div className="min-w-0 rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>

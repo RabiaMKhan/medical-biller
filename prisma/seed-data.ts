@@ -124,6 +124,22 @@ export const DIAGNOSES: [string, string][] = [
   ["Z0000", "Encounter for general adult medical examination without abnormal findings"],
   ["Z23", "Encounter for immunization"],
   ["W19XXXA", "Unspecified fall, initial encounter"],
+  // Added in milestone 3 (seeded again on every run, duplicates skipped)
+  ["R42", "Dizziness and giddiness"],
+  ["R0600", "Dyspnea, unspecified"],
+  ["R1013", "Epigastric pain"],
+  ["R1110", "Vomiting, unspecified"],
+  ["J111", "Influenza due to unidentified influenza virus with other respiratory manifestations"],
+  ["B349", "Viral infection, unspecified"],
+  ["S0990XA", "Unspecified injury of head, initial encounter"],
+  ["T07XXXA", "Unspecified multiple injuries, initial encounter"],
+  ["Z7901", "Long term (current) use of anticoagulants"],
+  ["Z87891", "Personal history of nicotine dependence"],
+  // External cause codes (V00-Y99): they explain how an injury happened and can
+  // never be the first-listed diagnosis.
+  ["V4352XA", "Car driver injured in collision with other car in traffic accident, initial encounter"],
+  ["W010XXA", "Fall on same level from slipping, tripping and stumbling without subsequent striking against object, initial encounter"],
+  ["W260XXA", "Contact with knife, initial encounter"],
 ];
 
 type PayerSeed = {
@@ -178,3 +194,84 @@ export const CLINIC_COMPLAINTS = [
   "Low back pain",
   "Medication review",
 ];
+
+/**
+ * Typical charges and diagnoses per reason for visit, used to seed "charge drops"
+ * (charges sent by department systems) and finished coding for older visits.
+ * Charges are [CDM charge code, quantity, modifiers?]. Diagnosis options are picked
+ * at random; the first code of each option is the principal diagnosis.
+ */
+type CodingProfile = {
+  charges: [string, number, string[]?][];
+  diagnoses: string[][];
+};
+
+export const CODING_PROFILES: Record<string, CodingProfile> = {
+  // ED
+  "Chest pain": {
+    charges: [["ED-LVL4", 1], ["LAB-TROP", 1], ["LAB-BMP", 1], ["LAB-CBC", 1], ["CARD-ECG", 1], ["RAD-CXR2", 1]],
+    diagnoses: [["R079"], ["R0789", "I10"], ["R079", "Z87891"], ["I214", "I10", "E119"]],
+  },
+  "Abdominal pain": {
+    charges: [["ED-LVL4", 1], ["LAB-CBC", 1], ["LAB-CMP", 1], ["LAB-UA", 1], ["CT-ABDP", 1], ["PHM-CONTR", 100], ["INF-PUSH", 1], ["PHM-ONDAN", 4]],
+    diagnoses: [["R109"], ["R1031"], ["R1013"], ["K3580"]],
+  },
+  "Shortness of breath": {
+    charges: [["ED-LVL4", 1], ["RAD-CXR2", 1], ["LAB-CBC", 1], ["LAB-BMP", 1], ["LAB-COVID", 1]],
+    diagnoses: [["R0602"], ["J189"], ["J45901"], ["U071"], ["R0600", "Z87891"]],
+  },
+  "Ankle injury": {
+    charges: [["ED-LVL3", 1, ["25"]], ["RAD-ANK3", 1], ["ED-SPLINT", 1]],
+    diagnoses: [["S93401A", "W010XXA"], ["S93402A", "W010XXA"]],
+  },
+  "Hand laceration": {
+    charges: [["ED-LVL3", 1, ["25"]], ["ED-REPAIR", 1]],
+    diagnoses: [["S61411A", "W260XXA"]],
+  },
+  Fever: {
+    charges: [["ED-LVL3", 1], ["LAB-CBC", 1], ["LAB-UA", 1], ["LAB-COVID", 1]],
+    diagnoses: [["R509"], ["N390"], ["J069"], ["J111"], ["B349"]],
+  },
+  Headache: {
+    charges: [["ED-LVL3", 1], ["INF-PUSH", 1], ["PHM-KETO", 2]],
+    diagnoses: [["R519"], ["R519", "I10"]],
+  },
+  Fall: {
+    charges: [["ED-LVL4", 1], ["CT-HEAD", 1], ["RAD-CXR2", 1]],
+    diagnoses: [["S0990XA", "W19XXXA"], ["S060X0A", "W19XXXA", "Z7901"]],
+  },
+  "Nausea and vomiting": {
+    charges: [["ED-LVL3", 1], ["LAB-BMP", 1], ["INF-HYD", 1], ["PHM-NS1000", 1], ["PHM-ONDAN", 4]],
+    diagnoses: [["R112", "E860"], ["K529", "E860"], ["R1110"]],
+  },
+  "Motor vehicle collision": {
+    charges: [["ED-LVL4", 1], ["CT-HEAD", 1], ["RAD-CXR2", 1]],
+    diagnoses: [["S060X0A", "V4352XA"], ["T07XXXA", "V4352XA"]],
+  },
+  Dizziness: {
+    charges: [["ED-LVL3", 1], ["CARD-ECG", 1], ["LAB-BMP", 1]],
+    diagnoses: [["R42"], ["R55", "I4891"]],
+  },
+  "Sore throat": {
+    charges: [["ED-LVL2", 1], ["LAB-STREP", 1]],
+    diagnoses: [["J020"], ["J029"]],
+  },
+  // Outpatient clinic
+  "Annual physical": {
+    charges: [["CLN-EST3", 1], ["LAB-VENI", 1], ["LAB-CMP", 1]],
+    diagnoses: [["Z0000"], ["Z0000", "I10"]],
+  },
+  "Diabetes follow-up": {
+    charges: [["CLN-EST4", 1], ["LAB-VENI", 1], ["LAB-CMP", 1]],
+    diagnoses: [["E119", "I10"], ["E1165"]],
+  },
+  "Blood pressure check": { charges: [["CLN-EST3", 1]], diagnoses: [["I10"]] },
+  Cough: { charges: [["CLN-EST3", 1], ["RAD-CXR2", 1]], diagnoses: [["J069"], ["B349"]] },
+  "Low back pain": { charges: [["CLN-EST3", 1]], diagnoses: [["M5450"]] },
+  "Medication review": { charges: [["CLN-EST3", 1]], diagnoses: [["I10", "E119"], ["I4891", "Z7901"]] },
+};
+
+/** Clinic sore throat visits use the clinic E/M, not the ED level. */
+export const CLINIC_PROFILE_OVERRIDES: Record<string, CodingProfile> = {
+  "Sore throat": { charges: [["CLN-EST3", 1], ["LAB-STREP", 1]], diagnoses: [["J020"], ["J029"]] },
+};

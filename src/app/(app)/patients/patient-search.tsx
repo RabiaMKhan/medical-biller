@@ -82,7 +82,7 @@ export function PatientSearch() {
                 : `${results.patients.length} ${results.patients.length === 1 ? "match" : "matches"}`}
           </p>
           {results.patients.length > 0 && (
-            <div className="rounded-lg border">
+            <div className="min-w-0 rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>

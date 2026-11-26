@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PatientBanner } from "@/components/patient-banner";
 import { EncounterStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ADMISSION_TYPES,
   CANCEL_REASONS,
@@ -12,9 +14,12 @@ import {
   POINT_OF_ORIGIN,
   PRIORITY_LABELS,
 } from "@/lib/codes";
+import { getChargeSummary } from "@/lib/data/coding";
 import { getEncounter } from "@/lib/data/encounters";
 import { toHospitalDateTimeInput } from "@/lib/dates";
 import { formatDateOnly, formatDateTime, formatDuration } from "@/lib/format";
+import { formatIcd10 } from "@/lib/identifiers";
+import { formatCents } from "@/lib/money";
 import { can } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { recordId } from "@/lib/validation/fields";
@@ -34,6 +39,8 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
   const { encounter, coverages, serviceDate } = result;
   const provider = encounter.attendingProvider;
   const canUpdate = can(user.role, { encounter: ["update"] }) && encounter.status === "ARRIVED";
+  // Charges and codes are clinical and financial detail: only roles that may read them load them.
+  const chargeSummary = can(user.role, { charge: ["read"] }) ? await getChargeSummary(user, encounter.id) : null;
 
   return (
     <div className="grid gap-6">
@@ -115,6 +122,42 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
           </CardContent>
         </Card>
       </div>
+
+      {chargeSummary && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Charges and coding</CardTitle>
+            <CardDescription>What the hospital will bill for this visit.</CardDescription>
+            {can(user.role, { coding: ["read"] }) && (
+              <CardAction>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/coding/${encounter.id}`} prefetch={false}>
+                    Open coding workspace
+                  </Link>
+                </Button>
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <Detail label="Total charges">
+                {formatCents(chargeSummary.totalCents)}{" "}
+                <span className="font-normal text-muted-foreground">({chargeSummary.lines} lines)</span>
+              </Detail>
+              {can(user.role, { coding: ["read"] }) && (
+                <>
+                  <Detail label="Principal diagnosis">
+                    {chargeSummary.principal
+                      ? `${formatIcd10(chargeSummary.principal.code)} ${chargeSummary.principal.description}`
+                      : "Not coded yet"}
+                  </Detail>
+                  <Detail label="Diagnoses">{chargeSummary.diagnosisCount}</Detail>
+                </>
+              )}
+            </dl>
+          </CardContent>
+        </Card>
+      )}
 
       {coverages && (
         <Card>

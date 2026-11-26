@@ -10,8 +10,8 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 |---|---|
 | 1. Setup, database, auth with 6 roles, app shell, seed data, audit log | ✅ Done |
 | 2. Patients, insurance coverage, eligibility (mock 270/271), encounters | ✅ Done |
-| 3. Charge master, charge capture, coding | Next |
-| 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | Planned |
+| 3. Charge master, charge capture, coding | ✅ Done |
+| 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | Next |
 | 5. 835 remittance import, payment posting, ledger, denials | Planned |
 | 6. Patient statements, KPI reports, audit log screen | Planned |
 | 7. MFA, tests, deploy | Planned |
@@ -59,6 +59,10 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | One ED visit at a time per patient | Checked before registering a new ED encounter |
 | Duplicate patients | Same last name + first initial + DOB shows a warning before a second chart is created |
 | Time zones | Dates of birth and coverage dates are date-only (UTC). Arrival and discharge times are typed and shown in hospital time (America/Chicago), daylight saving handled |
+| Charges are a ledger | A **database trigger** blocks UPDATE and DELETE on charge lines. Mistakes are cancelled with a reversal line (negative quantity), which can happen only once per line |
+| Charge math | CHECK constraints: total = quantity × unit price, at most 4 modifiers, reversal lines must be negative |
+| Price history | A CDM price change closes the old row and adds a new one from a future date. A Postgres **exclusion constraint** (`btree_gist`) stops two prices for one charge code covering the same day. Each charge copies the price in effect on its service date |
+| Coding rules | Principal diagnosis required and never an external cause code (V00–Y99); up to 25 diagnoses (837I), first 12 used on the 837P; coding locks when complete and can be reopened until billed |
 
 ## Tech stack
 
@@ -106,6 +110,7 @@ src/
     codes.ts           UB-04 codes (FL 14/15/17), X12 service types, labels
     patient-search.ts  parses "smith 03/14/1980", MRNs and account numbers
     eligibility.ts     mock payer for 270/271 eligibility checks
+    coding.ts          coding checklist, modifiers, ICD-10 rules, revenue code totals
     validation/        Zod schemas shared by forms and server actions
     data/              data access layer: role check + audit on every PHI read
   app/
@@ -113,6 +118,8 @@ src/
     (app)/             signed-in area: sidebar, idle timer, dashboard
       patients/        search, register, chart, coverage, eligibility
       encounters/      work queues, register, discharge, cancel
+      coding/          coding queue (DNFB), coding workspace, charge capture
+      admin/charge-master/  price list with history and scheduled price changes
 docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 ```
 
@@ -120,4 +127,5 @@ docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 
 - ICD-10-CM and HCPCS Level II codes are public. CPT codes use the app's own short labels, because official CPT descriptors are copyrighted by the AMA.
 - Phone numbers use the reserved 555-01xx range and emails use the reserved `.example` and `example.com` domains.
+- `npm run db:seed` is safe to run again: it adds new ICD-10 codes, and seeds charges ("charge drops" from department systems) and finished coding for older visits only once.
 - Eligibility checks use a mock payer. To see the error cases: a Medicare member ID that isn't a valid MBI returns AAA 72, and any member ID ending in `000` returns AAA 75 (subscriber not found).

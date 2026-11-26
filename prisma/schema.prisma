@@ -37,6 +37,9 @@ model User {
   accounts          Account[]
   auditLogs         AuditLog[]
   eligibilityChecks EligibilityCheck[]
+  postedCharges     Charge[]
+  addedDiagnoses    EncounterDiagnosis[]
+  codedEncounters   Encounter[]
 
   @@map("user")
 }
@@ -214,6 +217,8 @@ model DiagnosisCode {
   description String
   active      Boolean @default(true)
 
+  encounterDiagnoses EncounterDiagnosis[]
+
   @@map("diagnosis_code")
 }
 
@@ -227,7 +232,9 @@ model RevenueCode {
 }
 
 // Charge description master (CDM): the hospital's price list.
-// A price change creates a new row with a new effective date, so history is kept.
+// A price change closes the current row (effectiveTo) and adds a new one, so history
+// is kept. A Postgres exclusion constraint stops two rows of one charge code from
+// covering the same date.
 model ChargeMasterItem {
   id              String    @id @default(uuid(7))
   chargeCode      String // hospital's internal code, e.g. ED-LVL3
@@ -243,6 +250,7 @@ model ChargeMasterItem {
   department    Department     @relation(fields: [departmentId], references: [id])
   revenue       RevenueCode    @relation(fields: [revenueCode], references: [code])
   procedureCode ProcedureCode? @relation(fields: [procedureCodeId], references: [id])
+  charges       Charge[]
 
   @@unique([chargeCode, effectiveFrom])
   @@index([departmentId])
@@ -395,17 +403,81 @@ model Encounter {
   dischargeStatusCode String?         @db.Char(2) // FL17: 01 home, ...
   cancelledAt         DateTime?
   cancelReason        String? // registered in error, duplicate, ... (never billed)
+  // Coding sign-off: who finished coding and when (DISCHARGED → CODED).
+  codedAt             DateTime?
+  codedById           String?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
-  patient           Patient    @relation(fields: [patientId], references: [id])
-  facility          Facility   @relation(fields: [facilityId], references: [id])
-  department        Department @relation(fields: [departmentId], references: [id])
-  attendingProvider Provider   @relation(fields: [attendingProviderId], references: [id])
+  patient           Patient              @relation(fields: [patientId], references: [id])
+  facility          Facility             @relation(fields: [facilityId], references: [id])
+  department        Department           @relation(fields: [departmentId], references: [id])
+  attendingProvider Provider             @relation(fields: [attendingProviderId], references: [id])
+  codedBy           User?                @relation(fields: [codedById], references: [id], onDelete: Restrict)
+  charges           Charge[]
+  diagnoses         EncounterDiagnosis[]
 
   @@index([patientId])
   @@index([status, arrivedAt])
   @@map("encounter")
+}
+
+// ─────────────────────────────────────────────
+// Charges and coding
+// ─────────────────────────────────────────────
+
+enum ChargeSource {
+  INTERFACE // dropped automatically by a department system (lab, radiology, pharmacy)
+  MANUAL // entered by a coder
+}
+
+// One line on the patient account. Append-only (database trigger): a wrong line is
+// never edited or deleted, it is cancelled by a reversal line with the opposite quantity.
+// Price, revenue code and CPT/HCPCS are copied from the CDM row in effect on the
+// service date, so a later price change never alters a posted charge.
+model Charge {
+  id                 String       @id @default(uuid(7))
+  encounterId        String
+  chargeMasterItemId String
+  serviceDate        DateTime     @db.Date
+  quantity           Int // negative only on a reversal line
+  unitPriceCents     Int
+  totalCents         Int // quantity × unit price, enforced by a CHECK constraint
+  revenueCode        String       @db.Char(4)
+  procedureCode      String? // CPT/HCPCS
+  modifiers          String[] // up to 4, e.g. 25, 59, LT
+  source             ChargeSource
+  reversesChargeId   String?      @unique // a line can be reversed only once
+  postedById         String?
+  postedAt           DateTime     @default(now())
+
+  encounter        Encounter        @relation(fields: [encounterId], references: [id])
+  chargeMasterItem ChargeMasterItem @relation(fields: [chargeMasterItemId], references: [id])
+  reverses         Charge?          @relation("ChargeReversal", fields: [reversesChargeId], references: [id], onDelete: Restrict)
+  reversedBy       Charge?          @relation("ChargeReversal")
+  postedBy         User?            @relation(fields: [postedById], references: [id], onDelete: Restrict)
+
+  @@index([encounterId])
+  @@map("charge")
+}
+
+// ICD-10-CM codes on an encounter, in order. Sequence 1 is the principal
+// (first-listed) diagnosis. Up to 25 fit on the 837I, the first 12 go on the 837P.
+model EncounterDiagnosis {
+  id              String   @id @default(uuid(7))
+  encounterId     String
+  diagnosisCodeId String
+  sequence        Int
+  addedById       String?
+  addedAt         DateTime @default(now())
+
+  encounter     Encounter     @relation(fields: [encounterId], references: [id])
+  diagnosisCode DiagnosisCode @relation(fields: [diagnosisCodeId], references: [id])
+  addedBy       User?         @relation(fields: [addedById], references: [id], onDelete: Restrict)
+
+  @@unique([encounterId, sequence])
+  @@unique([encounterId, diagnosisCodeId])
+  @@map("encounter_diagnosis")
 }
 
 // ─────────────────────────────────────────────
