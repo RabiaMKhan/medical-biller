@@ -17,7 +17,7 @@ export const IMPLEMENTATION_GUIDE: Record<ClaimType, string> = {
 };
 
 /** SBR09 claim filing indicator. Hospital outpatient claims to Medicare go to Part A (MA). */
-function filingIndicator(payerType: PayerType, claimType: ClaimType): string {
+export function filingIndicator(payerType: PayerType, claimType: ClaimType): string {
   switch (payerType) {
     case "MEDICARE":
       return claimType === "INSTITUTIONAL" ? "MA" : "MB";
@@ -170,6 +170,8 @@ export function build837(interchange: Interchange): string {
     } else {
       seg("CLM", claim.claimNumber, amount(claim.totalChargeCents), null, null, `${claim.placeOfServiceCode}:B:${frequency}`, "Y", "A", "Y", "Y");
     }
+    // A replacement (frequency 7) names the payer's claim number of the claim it replaces.
+    if (claim.originalReference) seg("REF", "F8", clean(claim.originalReference, 50));
     if (claim.priorAuthNumber) seg("REF", "G1", clean(claim.priorAuthNumber, 50));
 
     // Diagnoses: ABK principal, ABF others (12 per HI segment).
@@ -204,6 +206,8 @@ export function build837(interchange: Interchange): string {
         seg("SV1", procedure, amount(line.chargeCents), "UN", line.units, null, null, line.diagnosisPointers.join(":"));
       }
       seg("DTP", "472", "D8", d8(line.serviceDate));
+      // Line item control number: the payer returns it in the 835, so payments map to our lines.
+      seg("REF", "6R", line.lineNumber);
     }
   }
 

@@ -150,11 +150,12 @@ export async function renderUb04(claim: ClaimDocument): Promise<Uint8Array> {
     ]);
     top = form.row(top, 26, [
       { label: "17 STAT", w: 50, value: claim.dischargeStatusCode ?? "" },
-      { label: "63 TREATMENT AUTHORIZATION CODE", w: 170, value: claim.priorAuthNumber ?? "" },
+      { label: "63 TREATMENT AUTH. CODE", w: 120, value: claim.priorAuthNumber ?? "" },
+      { label: "64 DOC. CONTROL #", w: 100, value: claim.originalReference ?? "" },
       { label: "66 DX", w: 40, value: "0" },
       { label: "67 PRINCIPAL DX", w: 100, value: principal ? formatIcd10(principal) : "" },
       { label: "70 PATIENT REASON DX", w: 100, value: claim.encounterType === "EMERGENCY" && principal ? formatIcd10(principal) : "" },
-      { label: "72 ECI", w: 112, value: externalCause ? formatIcd10(externalCause) : "" },
+      { label: "72 ECI", w: 62, value: externalCause ? formatIcd10(externalCause) : "" },
     ]);
 
     // FL 42–47 service lines
@@ -256,9 +257,10 @@ export async function renderCms1500(claim: ClaimDocument): Promise<Uint8Array> {
       { label: "7 INSURED'S ADDRESS", w: 232, value: addressLines(claim.patient.address) },
     ]);
     top = form.row(top, 26, [
-      { label: "11 INSURED'S POLICY GROUP OR FECA NUMBER", w: 190, value: claim.subscriber.groupNumber ?? "" },
-      { label: "11c INSURANCE PLAN NAME", w: 190, value: clean(claim.subscriber.planName ?? claim.payer.name) },
-      { label: "23 PRIOR AUTHORIZATION NUMBER", w: 192, value: claim.priorAuthNumber ?? "" },
+      { label: "11 INSURED'S GROUP NUMBER", w: 150, value: claim.subscriber.groupNumber ?? "" },
+      { label: "11c INSURANCE PLAN NAME", w: 150, value: clean(claim.subscriber.planName ?? claim.payer.name) },
+      { label: "22 RESUBMISSION CODE / ORIG. REF.", w: 130, value: claim.originalReference ? `${claim.frequencyCode}  ${claim.originalReference}` : "" },
+      { label: "23 PRIOR AUTHORIZATION NUMBER", w: 142, value: claim.priorAuthNumber ?? "" },
     ]);
     const dx = claim.diagnosisCodes.slice(0, 12).map((code, i) => `${letters[i]}. ${formatIcd10(code)}`);
     top = form.row(top, 36, [

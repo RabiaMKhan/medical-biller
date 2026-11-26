@@ -25,6 +25,7 @@ export type ClaimDocument = {
   encounterType: EncounterType;
   accountNumber: string;
   frequencyCode: string;
+  originalReference: string | null; // frequency 7: payer's claim number of the original (REF*F8)
   billTypeCode: string | null;
   placeOfServiceCode: string | null;
   statementFrom: Date;

@@ -17,10 +17,12 @@ import {
 } from "@/lib/codes";
 import { getEncounterClaims } from "@/lib/data/claims";
 import { getChargeSummary } from "@/lib/data/coding";
+import { getEncounterAccount } from "@/lib/data/payments";
 import { getEncounter } from "@/lib/data/encounters";
 import { toHospitalDateTimeInput } from "@/lib/dates";
 import { formatDateOnly, formatDateTime, formatDuration } from "@/lib/format";
 import { formatIcd10 } from "@/lib/identifiers";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCents } from "@/lib/money";
 import { can } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
@@ -44,6 +46,8 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
   // Charges and codes are clinical and financial detail: only roles that may read them load them.
   const chargeSummary = can(user.role, { charge: ["read"] }) ? await getChargeSummary(user, encounter.id) : null;
   const claims = can(user.role, { claim: ["read"] }) ? await getEncounterClaims(user, encounter.id) : null;
+  const account = can(user.role, { payment: ["read"] }) ? await getEncounterAccount(user, encounter.id) : null;
+  const balanceAfter = (account?.entries ?? []).reduce<number[]>((totals, entry) => [...totals, (totals.at(-1) ?? 0) + entry.amountCents], []);
 
   return (
     <div className="grid gap-6">
@@ -187,6 +191,68 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {account && account.entries.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Account ledger</CardTitle>
+            <CardDescription>
+              Append-only: mistakes are fixed with reversal rows. Balances are sums of these rows, never stored.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-muted-foreground">Insurance balance</dt>
+                <dd className="font-medium tabular-nums">{formatCents(account.insuranceCents)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Patient balance</dt>
+                <dd className="font-medium tabular-nums">{formatCents(account.patientCents)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Account balance</dt>
+                <dd className="font-semibold tabular-nums">{formatCents(account.totalCents)}</dd>
+              </div>
+            </dl>
+            <div className="min-w-0 rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Posted</TableHead>
+                    <TableHead>Claim</TableHead>
+                    <TableHead>Entry</TableHead>
+                    <TableHead>Owed by</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="text-right">Balance</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {account.entries.map((entry, index) => (
+                    <TableRow key={entry.id}>
+                      <TableCell className="text-xs">
+                        {formatDateTime(entry.postedAt)}
+                        <span className="block text-muted-foreground">{entry.postedBy.name}</span>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {entry.claim && (
+                          <Link href={`/claims/${entry.claim.id}`} prefetch={false} className="hover:underline">
+                            {entry.claim.claimNumber}
+                          </Link>
+                        )}
+                      </TableCell>
+                      <TableCell>{entry.description}</TableCell>
+                      <TableCell className="text-xs">{entry.bucket === "INSURANCE" ? "Payer" : "Patient"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCents(entry.amountCents)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatCents(balanceAfter[index])}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       )}

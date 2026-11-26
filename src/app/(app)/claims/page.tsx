@@ -218,8 +218,8 @@ function ClaimTable({
                   row.submittedAt ? formatDateTime(row.submittedAt) : ""
                 ) : (
                   <>
-                    {row.errors > 0 && <span className="block font-medium text-destructive">{row.errors} errors</span>}
-                    {row.warnings > 0 && <span className="block text-amber-700 dark:text-amber-300">{row.warnings} warnings</span>}
+                    {row.errors > 0 && <span className="block font-medium text-destructive">{row.errors} error{row.errors === 1 ? "" : "s"}</span>}
+                    {row.warnings > 0 && <span className="block text-amber-700 dark:text-amber-300">{row.warnings} warning{row.warnings === 1 ? "" : "s"}</span>}
                     {row.errors === 0 && row.warnings === 0 && <span className="text-muted-foreground">Clean</span>}
                   </>
                 )}

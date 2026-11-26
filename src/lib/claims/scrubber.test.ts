@@ -56,6 +56,11 @@ describe("scrubClaim", () => {
     expect(rules(scrubInput({ claim: withLines(fixed) }))).not.toContain("WARNING:MODIFIER_25_MISSING");
   });
 
+  it("doesn't ask for modifier 25 when the only other service is a blood draw", () => {
+    const lines = [line({}), line({ lineNumber: 2, revenueCode: "0300", procedureCode: "36415", chargeCents: 3_500 })];
+    expect(rules(scrubInput({ claim: withLines(lines) }))).not.toContain("WARNING:MODIFIER_25_MISSING");
+  });
+
   it("warns about a doctor's imaging read without modifier 26", () => {
     const read = withLines([line({ revenueCode: null, procedureCode: "71046", chargeCents: 6_500 })], { type: "PROFESSIONAL" });
     expect(rules(scrubInput({ claim: read, renderingNpi: NPI.radiologist }))).toContain("WARNING:MODIFIER_26_MISSING");

@@ -48,7 +48,7 @@ const NO_BENEFITS: Benefits = {
 };
 
 /** FNV-1a hash: stable across runs, so mock benefits never change for a member. */
-function stableHash(text: string): number {
+export function stableHash(text: string): number {
   let hash = 0x811c9dc5;
   for (const char of text) {
     hash ^= char.codePointAt(0) ?? 0;

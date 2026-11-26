@@ -135,6 +135,8 @@ export async function getClaimDetail(user: CurrentUser, claimId: string) {
       createdBy: { select: { name: true } },
       submittedBy: { select: { name: true } },
       submission: { select: { id: true, fileName: true, interchangeControlNumber: true } },
+      replaces: { select: { id: true, claimNumber: true, payerClaimControlNumber: true } },
+      replacedBy: { select: { id: true, claimNumber: true, status: true } },
       encounter: {
         select: {
           id: true,

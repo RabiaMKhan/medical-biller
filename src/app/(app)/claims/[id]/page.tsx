@@ -1,24 +1,29 @@
-import { CircleAlert, CircleCheck, Download, FileText, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, FileText, Info, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PatientBanner } from "@/components/patient-banner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ClaimStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CLAIM_TYPE_LABELS, PAYER_TYPE_LABELS, PRIORITY_LABELS, RELATIONSHIP_LABELS } from "@/lib/codes";
+import { CLAIM_STATUS_LABELS, CLAIM_TYPE_LABELS, PAYER_TYPE_LABELS, PRIORITY_LABELS, RELATIONSHIP_LABELS } from "@/lib/codes";
 import { describeDiagnoses, getClaimDetail } from "@/lib/data/claims";
+import { getClaimFollowUp } from "@/lib/data/payments";
 import { addDays } from "@/lib/dates";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
 import { formatIcd10 } from "@/lib/identifiers";
 import { formatCents } from "@/lib/money";
+import { isOpenDenial, writeOffLimit } from "@/lib/payments/codes";
 import { can } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { recordId } from "@/lib/validation/fields";
+import { DiscardReplacementButton, LineCodesForm } from "../../denials/denial-controls";
 import { PriorAuthForm, ReturnToCodingButton, ScrubButton, SubmitClaimButton } from "../claim-controls";
+import { ClaimFollowUpSection } from "./follow-up";
 
 export const metadata: Metadata = { title: "Claim" };
 
@@ -42,6 +47,8 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
   const deadline = addDays(claim.statementFrom, claim.payer.timelyFilingDays);
   const provider = institutional ? claim.attendingProvider : claim.renderingProvider;
   const letters = "ABCDEFGHIJKL";
+  const followUp = !editable && can(user.role, { payment: ["read"] }) ? await getClaimFollowUp(user, claim.id) : null;
+  const editCodes = canUpdate && claim.replaces !== null;
 
   return (
     <div className="grid gap-6">
@@ -82,6 +89,35 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
       </div>
 
       <PatientBanner patient={claim.encounter.patient} link />
+
+      {claim.replaces && (
+        <Alert>
+          <Info aria-hidden />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Replacement claim (frequency 7) for{" "}
+              <Link href={`/claims/${claim.replaces.id}`} prefetch={false} className="font-mono underline">
+                {claim.replaces.claimNumber}
+              </Link>
+              , payer claim number <span className="font-mono">{claim.replaces.payerClaimControlNumber}</span>.
+              {editable && " Fix what the payer denied (a code or modifier on the lines below), scrub, then submit. Submitting closes the original."}
+            </span>
+            {editable && canUpdate && <DiscardReplacementButton claimId={claim.id} />}
+          </AlertDescription>
+        </Alert>
+      )}
+      {claim.replacedBy && (
+        <Alert>
+          <Info aria-hidden />
+          <AlertDescription>
+            Replaced by{" "}
+            <Link href={`/claims/${claim.replacedBy.id}`} prefetch={false} className="font-mono underline">
+              {claim.replacedBy.claimNumber}
+            </Link>{" "}
+            ({CLAIM_STATUS_LABELS[claim.replacedBy.status]}).
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader>
@@ -177,7 +213,14 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
                 {provider ? `${provider.firstName} ${provider.lastName}, ${provider.credential}` : "None"}
                 {provider && <span className="block font-mono text-xs font-normal text-muted-foreground">NPI {provider.npi}</span>}
               </Detail>
-              <Detail label="Frequency">{claim.frequencyCode === "1" ? "1 · original claim" : claim.frequencyCode}</Detail>
+              <Detail label="Frequency">
+                {claim.frequencyCode === "1" ? "1 · original claim" : claim.frequencyCode === "7" ? "7 · replacement of prior claim" : claim.frequencyCode}
+              </Detail>
+              {claim.payerClaimControlNumber && (
+                <Detail label="Payer claim number (ICN)">
+                  <span className="font-mono">{claim.payerClaimControlNumber}</span>
+                </Detail>
+              )}
               <Detail label="Built">
                 {formatDateTime(claim.createdAt)}
                 <span className="block text-xs font-normal text-muted-foreground">by {claim.createdBy.name}</span>
@@ -242,8 +285,16 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
                     <TableCell className="tabular-nums">{line.lineNumber}</TableCell>
                     <TableCell>{formatDateOnly(line.serviceDate)}</TableCell>
                     {institutional && <TableCell className="font-mono text-xs">{line.revenueCode}</TableCell>}
-                    <TableCell className="font-mono text-xs">{line.procedureCode ?? ""}</TableCell>
-                    <TableCell className="font-mono text-xs">{line.modifiers.join(" ")}</TableCell>
+                    {editCodes ? (
+                      <TableCell colSpan={2}>
+                        <LineCodesForm claimId={claim.id} lineNumber={line.lineNumber} code={line.procedureCode} modifiers={line.modifiers} />
+                      </TableCell>
+                    ) : (
+                      <>
+                        <TableCell className="font-mono text-xs">{line.procedureCode ?? ""}</TableCell>
+                        <TableCell className="font-mono text-xs">{line.modifiers.join(" ")}</TableCell>
+                      </>
+                    )}
                     <TableCell>{line.charge?.chargeMasterItem.description ?? ""}</TableCell>
                     {!institutional && (
                       <TableCell className="font-mono text-xs">{line.diagnosisPointers.map((p) => letters[p - 1]).join("")}</TableCell>
@@ -263,6 +314,20 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
           </div>
         </CardContent>
       </Card>
+
+      {followUp && (
+        <ClaimFollowUpSection
+          claim={{ id: claim.id, claimNumber: claim.claimNumber, status: claim.status, totalChargeCents: claim.totalChargeCents, institutional, replaced: claim.replacedBy !== null }}
+          followUp={followUp}
+          permissions={{
+            correct: can(user.role, { claim: ["create"] }) && ["PAID", "PARTIALLY_PAID", "DENIED"].includes(claim.status) && !claim.replacedBy && Boolean(claim.payerClaimControlNumber),
+            appeal: can(user.role, { denial: ["work"] }) && isOpenDenial(claim.status) && !claim.replacedBy,
+            writeOff: can(user.role, { adjustment: ["create"] }) && isOpenDenial(claim.status) && followUp.insuranceCents - followUp.pendingWriteOffCents > 0 && !claim.replacedBy,
+            note: can(user.role, { denial: ["work"] }),
+            writeOffLimitCents: writeOffLimit(user.role),
+          }}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="text-muted-foreground">

@@ -52,6 +52,12 @@ type ChargeSeed = {
   priceDollars: number;
 };
 
+/**
+ * Codes billers may need on a corrected claim that no CDM item uses yet.
+ * G0463: Medicare pays hospital outpatient clinic visits under this HCPCS, not 99202–99215.
+ */
+export const EXTRA_PROCEDURE_CODES = [{ code: "G0463", system: "HCPCS" as const, label: "Hospital outpatient clinic visit (Medicare)" }];
+
 // Charge description master (CDM): hospital price list.
 export const CHARGES: ChargeSeed[] = [
   { chargeCode: "ED-LVL1", department: "ED", revenueCode: "0450", code: "99281", system: "CPT", label: "ED visit, level 1", priceDollars: 350 },

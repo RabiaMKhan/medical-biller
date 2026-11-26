@@ -22,6 +22,7 @@ import {
   PROFESSIONAL_ONLY_CODES,
   DEPARTMENTS,
   DIAGNOSES,
+  EXTRA_PROCEDURE_CODES,
   ED_COMPLAINTS,
   FACILITY,
   PAYERS,
@@ -325,7 +326,11 @@ async function seedCodeSets() {
     data: DIAGNOSES.map(([code, description]) => ({ code, description })),
     skipDuplicates: true,
   });
-  return count;
+  const procedures = await db.procedureCode.createMany({
+    data: EXTRA_PROCEDURE_CODES.map((c) => ({ code: c.code, system: c.system, shortLabel: c.label })),
+    skipDuplicates: true,
+  });
+  return count + procedures.count;
 }
 
 /**

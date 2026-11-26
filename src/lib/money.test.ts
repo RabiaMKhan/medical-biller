@@ -5,6 +5,7 @@ describe("money", () => {
   it("formats cents as US dollars", () => {
     expect(formatCents(123456)).toBe("$1,234.56");
     expect(formatCents(5)).toBe("$0.05");
+    expect(formatCents(-0)).toBe("$0.00"); // a negated zero total
     expect(formatCents(-2500)).toBe("-$25.00");
   });
 

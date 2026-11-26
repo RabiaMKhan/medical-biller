@@ -1,6 +1,7 @@
 // Claim workflow on the server: build → scrub → submit, and back to coding.
 // Called by the server actions; every change is audited in the same transaction.
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { auditUserAction } from "../audit";
 import { hospitalToday } from "../dates";
 import { db } from "../db";
@@ -126,6 +127,7 @@ async function loadScrubInput(claimId: string): Promise<ScrubInput | null> {
       payer: { select: { type: true, requiresPriorAuth: true, timelyFilingDays: true } },
       attendingProvider: { select: { npi: true } },
       renderingProvider: { select: { npi: true } },
+      replaces: { select: { payerClaimControlNumber: true } },
       encounter: {
         select: {
           admissionTypeCode: true,
@@ -148,6 +150,8 @@ async function loadScrubInput(claimId: string): Promise<ScrubInput | null> {
       statementTo: claim.statementTo,
       priorAuthNumber: claim.priorAuthNumber,
       lines: claim.lines,
+      frequencyCode: claim.frequencyCode,
+      originalReference: claim.replaces?.payerClaimControlNumber ?? null,
     },
     admissionTypeCode: claim.encounter.admissionTypeCode,
     patient: claim.encounter.patient,
@@ -200,6 +204,7 @@ export async function loadClaimDocument(claimId: string): Promise<ClaimDocument 
       attendingProvider: true,
       renderingProvider: true,
       encounter: { include: { facility: true, patient: true } },
+      replaces: { select: { payerClaimControlNumber: true } },
     },
   });
   if (!claim) return null;
@@ -219,6 +224,7 @@ export async function loadClaimDocument(claimId: string): Promise<ClaimDocument 
     encounterType: encounter.type,
     accountNumber: encounter.accountNumber,
     frequencyCode: claim.frequencyCode,
+    originalReference: claim.replaces?.payerClaimControlNumber ?? null,
     billTypeCode: claim.billTypeCode,
     placeOfServiceCode: claim.placeOfServiceCode,
     statementFrom: claim.statementFrom,
@@ -293,7 +299,16 @@ export async function loadClaimDocument(claimId: string): Promise<ClaimDocument 
 export async function submitClaims(user: CurrentUser, claimIds: string[]): Promise<Outcome<{ files: number; claims: number }>> {
   const claims = await db.claim.findMany({
     where: { id: { in: claimIds } },
-    select: { id: true, type: true, status: true, encounter: { select: { patientId: true } } },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      claimNumber: true,
+      encounterId: true,
+      totalChargeCents: true,
+      replacesClaimId: true,
+      encounter: { select: { patientId: true } },
+    },
   });
   if (claims.length !== claimIds.length) return { ok: false, error: "Some claims weren't found." };
   if (claims.some((c) => c.status !== "SCRUBBED")) return { ok: false, error: "Only scrubbed claims with no errors can be submitted. Scrub them again first." };
@@ -336,6 +351,20 @@ export async function submitClaims(user: CurrentUser, claimIds: string[]): Promi
       });
       if (count !== group.length) throw new Error("CLAIMS_CHANGED");
       for (const claim of group) {
+        // The billed amount goes on the hospital account ledger, owed by the payer.
+        await tx.ledgerEntry.create({
+          data: {
+            encounterId: claim.encounterId,
+            claimId: claim.id,
+            bucket: "INSURANCE",
+            type: "CHARGE",
+            amountCents: claim.totalChargeCents,
+            description: "Claim billed to payer",
+            postedById: user.id,
+            postedAt: createdAt,
+          },
+        });
+        if (claim.replacesClaimId) await closeReplacedClaim(tx, user, claim.replacesClaimId, claim.claimNumber);
         // Sending PHI outside the hospital is an EXPORT in the audit log.
         await auditUserAction(
           user,
@@ -344,14 +373,48 @@ export async function submitClaims(user: CurrentUser, claimIds: string[]): Promi
         );
       }
       return true;
-    }).catch((error: unknown) => {
-      if (error instanceof Error && error.message === "CLAIMS_CHANGED") return false;
+    }, { timeout: 60_000 }).catch((error: unknown) => {
+      if (error instanceof Error && (error.message === "CLAIMS_CHANGED" || error.message === "ORIGINAL_CHANGED")) return error.message;
       throw error;
     });
-    if (!done) return { ok: false, error: "Some claims were changed by someone else. Reload and try again." };
+    if (done === "ORIGINAL_CHANGED") return { ok: false, error: "The claim being replaced changed (appealed or closed). Reload and check it." };
+    if (done !== true) return { ok: false, error: "Some claims were changed by someone else. Reload and try again." };
     files += 1;
   }
   return { ok: true, value: { files, claims: claims.length } };
+}
+
+/**
+ * A replacement claim (frequency 7) was sent: the original is closed and its charges move
+ * to the replacement (REVERSAL rows), so the account isn't billed twice. The payer's own
+ * reversal of the original decision arrives later in an 835.
+ */
+async function closeReplacedClaim(tx: Prisma.TransactionClient, user: CurrentUser, originalId: string, replacementNumber: string) {
+  await tx.$queryRaw`SELECT 1 FROM "claim" WHERE "id" = ${originalId} FOR UPDATE`;
+  const original = await tx.claim.findUniqueOrThrow({ where: { id: originalId }, select: { status: true, encounter: { select: { patientId: true } } } });
+  if (!["PAID", "PARTIALLY_PAID", "DENIED"].includes(original.status)) throw new Error("ORIGINAL_CHANGED");
+  const charges = await tx.ledgerEntry.findMany({ where: { claimId: originalId, type: "CHARGE", reversedBy: null } });
+  for (const charge of charges) {
+    await tx.ledgerEntry.create({
+      data: {
+        encounterId: charge.encounterId,
+        claimId: charge.claimId,
+        bucket: charge.bucket,
+        type: "REVERSAL",
+        amountCents: -charge.amountCents,
+        reversesEntryId: charge.id,
+        description: `Charges moved to replacement claim ${replacementNumber}`,
+        postedById: user.id,
+      },
+    });
+  }
+  await tx.claim.update({ where: { id: originalId }, data: { status: "CLOSED" } });
+  await tx.claimNote.create({ data: { claimId: originalId, kind: "SYSTEM", text: `Replaced by ${replacementNumber} (frequency 7), sent to the payer.`, authorId: user.id } });
+  await auditUserAction(
+    user,
+    { action: "UPDATE", entityType: "Claim", entityId: originalId, patientId: original.encounter.patientId, details: { status: { from: original.status, to: "CLOSED" }, replacedBy: replacementNumber } },
+    tx,
+  );
 }
 
 /** Coding mistake found while billing: drop the unsubmitted claims and reopen coding. */

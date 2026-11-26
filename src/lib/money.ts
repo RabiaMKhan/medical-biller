@@ -5,7 +5,8 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 
 export function formatCents(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new Error(`Amount must be whole cents, got ${cents}`);
-  return usd.format(cents / 100);
+  // -0 (from negating a zero total) would print as "-$0.00".
+  return usd.format((cents || 0) / 100);
 }
 
 const DOLLARS_PATTERN = /^-?(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/;

@@ -33,16 +33,22 @@ model User {
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
 
-  sessions          Session[]
-  accounts          Account[]
-  auditLogs         AuditLog[]
-  eligibilityChecks EligibilityCheck[]
-  postedCharges     Charge[]
-  addedDiagnoses    EncounterDiagnosis[]
-  codedEncounters   Encounter[]
-  createdClaims     Claim[]              @relation("ClaimCreatedBy")
-  submittedClaims   Claim[]              @relation("ClaimSubmittedBy")
-  claimSubmissions  ClaimSubmission[]
+  sessions             Session[]
+  accounts             Account[]
+  auditLogs            AuditLog[]
+  eligibilityChecks    EligibilityCheck[]
+  postedCharges        Charge[]
+  addedDiagnoses       EncounterDiagnosis[]
+  codedEncounters      Encounter[]
+  createdClaims        Claim[]              @relation("ClaimCreatedBy")
+  submittedClaims      Claim[]              @relation("ClaimSubmittedBy")
+  claimSubmissions     ClaimSubmission[]
+  claimNotes           ClaimNote[]
+  ledgerEntries        LedgerEntry[]
+  remittances          Remittance[]
+  postedRemittances    RemittanceClaim[]
+  requestedAdjustments AdjustmentRequest[]  @relation("AdjustmentRequestedBy")
+  decidedAdjustments   AdjustmentRequest[]  @relation("AdjustmentDecidedBy")
 
   @@map("user")
 }
@@ -194,8 +200,9 @@ model Payer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  coverages Coverage[]
-  claims    Claim[]
+  coverages   Coverage[]
+  claims      Claim[]
+  remittances Remittance[]
 
   @@map("payer")
 }
@@ -425,14 +432,16 @@ model Encounter {
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
-  patient           Patient              @relation(fields: [patientId], references: [id])
-  facility          Facility             @relation(fields: [facilityId], references: [id])
-  department        Department           @relation(fields: [departmentId], references: [id])
-  attendingProvider Provider             @relation(fields: [attendingProviderId], references: [id])
-  codedBy           User?                @relation(fields: [codedById], references: [id], onDelete: Restrict)
-  charges           Charge[]
-  diagnoses         EncounterDiagnosis[]
-  claims            Claim[]
+  patient            Patient              @relation(fields: [patientId], references: [id])
+  facility           Facility             @relation(fields: [facilityId], references: [id])
+  department         Department           @relation(fields: [departmentId], references: [id])
+  attendingProvider  Provider             @relation(fields: [attendingProviderId], references: [id])
+  codedBy            User?                @relation(fields: [codedById], references: [id], onDelete: Restrict)
+  charges            Charge[]
+  diagnoses          EncounterDiagnosis[]
+  claims             Claim[]
+  ledgerEntries      LedgerEntry[]
+  adjustmentRequests AdjustmentRequest[]
 
   @@index([patientId])
   @@index([status, arrivedAt])
@@ -531,42 +540,54 @@ enum EditSeverity {
 // A claim is a snapshot: lines, codes and amounts are copied when it is built,
 // so the claim always shows exactly what was billed.
 model Claim {
-  id                  String      @id @default(uuid(7))
+  id                      String      @id @default(uuid(7))
   // Patient control number (837 CLM01, UB-04 FL 3a, CMS-1500 item 26).
-  claimNumber         String      @unique @default(dbgenerated("('CLM'::text || lpad((nextval('claim_number_seq'::regclass))::text, 9, '0'::text))"))
-  encounterId         String
-  coverageId          String
-  payerId             String
-  type                ClaimType
-  status              ClaimStatus @default(DRAFT)
-  frequencyCode       String      @default("1") @db.Char(1) // 1 original, 7 replacement, 8 void
-  billTypeCode        String?     @db.Char(4) // 837I: 0131 hospital outpatient
-  placeOfServiceCode  String?     @db.Char(2) // 837P: 23 ED, 22 on-campus outpatient hospital
-  attendingProviderId String
-  renderingProviderId String? // 837P
-  statementFrom       DateTime    @db.Date
-  statementTo         DateTime    @db.Date
-  totalChargeCents    Int
-  diagnosisCodes      String[] // ordered, principal first
-  priorAuthNumber     String?
-  createdById         String
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
-  scrubbedAt          DateTime?
-  submittedAt         DateTime?
-  submittedById       String?
-  submissionId        String?
+  claimNumber             String      @unique @default(dbgenerated("('CLM'::text || lpad((nextval('claim_number_seq'::regclass))::text, 9, '0'::text))"))
+  encounterId             String
+  coverageId              String
+  payerId                 String
+  type                    ClaimType
+  status                  ClaimStatus @default(DRAFT)
+  frequencyCode           String      @default("1") @db.Char(1) // 1 original, 7 replacement, 8 void
+  billTypeCode            String?     @db.Char(4) // 837I: 0131 hospital outpatient
+  placeOfServiceCode      String?     @db.Char(2) // 837P: 23 ED, 22 on-campus outpatient hospital
+  attendingProviderId     String
+  renderingProviderId     String? // 837P
+  statementFrom           DateTime    @db.Date
+  statementTo             DateTime    @db.Date
+  totalChargeCents        Int
+  diagnosisCodes          String[] // ordered, principal first
+  priorAuthNumber         String?
+  createdById             String
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+  scrubbedAt              DateTime?
+  submittedAt             DateTime?
+  submittedById           String?
+  submissionId            String?
+  // Frequency 7: the earlier claim this one corrects and replaces.
+  replacesClaimId         String?     @unique
+  // The payer's own number for the claim (ICN/DCN, 835 CLP07). A replacement sends it in REF*F8.
+  payerClaimControlNumber String?
+  acceptedAt              DateTime? // payer acknowledged it (277CA)
+  adjudicatedAt           DateTime? // payment date of the latest 835 that processed it
 
-  encounter         Encounter        @relation(fields: [encounterId], references: [id])
-  coverage          Coverage         @relation(fields: [coverageId], references: [id])
-  payer             Payer            @relation(fields: [payerId], references: [id])
-  attendingProvider Provider         @relation("ClaimAttendingProvider", fields: [attendingProviderId], references: [id])
-  renderingProvider Provider?        @relation("ClaimRenderingProvider", fields: [renderingProviderId], references: [id])
-  createdBy         User             @relation("ClaimCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  submittedBy       User?            @relation("ClaimSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
-  submission        ClaimSubmission? @relation(fields: [submissionId], references: [id])
-  lines             ClaimLine[]
-  edits             ClaimEdit[]
+  encounter          Encounter           @relation(fields: [encounterId], references: [id])
+  coverage           Coverage            @relation(fields: [coverageId], references: [id])
+  payer              Payer               @relation(fields: [payerId], references: [id])
+  attendingProvider  Provider            @relation("ClaimAttendingProvider", fields: [attendingProviderId], references: [id])
+  renderingProvider  Provider?           @relation("ClaimRenderingProvider", fields: [renderingProviderId], references: [id])
+  createdBy          User                @relation("ClaimCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy        User?               @relation("ClaimSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  submission         ClaimSubmission?    @relation(fields: [submissionId], references: [id])
+  replaces           Claim?              @relation("ClaimReplacement", fields: [replacesClaimId], references: [id], onDelete: Restrict)
+  replacedBy         Claim?              @relation("ClaimReplacement")
+  lines              ClaimLine[]
+  edits              ClaimEdit[]
+  notes              ClaimNote[]
+  ledgerEntries      LedgerEntry[]
+  remittanceClaims   RemittanceClaim[]
+  adjustmentRequests AdjustmentRequest[]
 
   @@index([status, createdAt])
   @@index([encounterId])
@@ -624,6 +645,230 @@ model ClaimSubmission {
   claims    Claim[]
 
   @@map("claim_submission")
+}
+
+// ─────────────────────────────────────────────
+// Payments: 835 remittances, the account ledger, denials and write-offs
+// ─────────────────────────────────────────────
+
+enum ClaimNoteKind {
+  NOTE // follow-up note by staff
+  APPEAL // appeal sent to the payer; the text is the appeal reason
+  PAYER // what the payer said (acknowledgement, appeal decision)
+  SYSTEM // a status change made by the app
+}
+
+// Follow-up history of a claim. Append-only (database trigger).
+model ClaimNote {
+  id        String        @id @default(uuid(7))
+  claimId   String
+  kind      ClaimNoteKind
+  text      String
+  authorId  String
+  createdAt DateTime      @default(now())
+
+  claim  Claim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@map("claim_note")
+}
+
+enum LedgerBucket {
+  INSURANCE // owed by the claim's payer
+  PATIENT // owed by the patient (guarantor)
+}
+
+enum LedgerEntryType {
+  CHARGE // a claim was billed: its total goes on the account
+  INSURANCE_PAYMENT // payer payment from an 835
+  CONTRACTUAL_ADJUSTMENT // above the payer's contract rate (CO-45 and similar)
+  TRANSFER // patient responsibility moved from insurance to patient: always a pair of rows
+  WRITE_OFF // approved adjustment (denial write-off, small balance)
+  REVERSAL // cancels one earlier entry with the opposite amount
+}
+
+// The hospital account (one per encounter) as a ledger. Append-only (database trigger):
+// mistakes are fixed with a REVERSAL row. Balances are always the sum of the rows,
+// never stored. Amount sign: + adds to what is owed, − reduces it.
+model LedgerEntry {
+  id                  String          @id @default(uuid(7))
+  encounterId         String
+  claimId             String? // required for INSURANCE rows (CHECK constraint)
+  bucket              LedgerBucket
+  type                LedgerEntryType
+  amountCents         Int
+  groupCode           String?         @db.Char(2) // 835 CAS group: CO, PR, OA, PI
+  reasonCode          String? // CARC from the 835, or the write-off reason
+  description         String
+  remittanceClaimId   String?
+  adjustmentRequestId String?
+  reversesEntryId     String?         @unique // an entry can be reversed only once
+  postedById          String
+  postedAt            DateTime        @default(now())
+
+  encounter         Encounter          @relation(fields: [encounterId], references: [id])
+  claim             Claim?             @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  remittanceClaim   RemittanceClaim?   @relation(fields: [remittanceClaimId], references: [id], onDelete: Restrict)
+  adjustmentRequest AdjustmentRequest? @relation(fields: [adjustmentRequestId], references: [id], onDelete: Restrict)
+  reverses          LedgerEntry?       @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversedBy        LedgerEntry?       @relation("LedgerReversal")
+  postedBy          User               @relation(fields: [postedById], references: [id], onDelete: Restrict)
+
+  @@index([encounterId, postedAt])
+  @@index([claimId])
+  @@map("ledger_entry")
+}
+
+enum RemittanceSource {
+  UPLOAD // a biller imported an 835 file
+  MOCK_PAYER // made by this project's demo payer
+}
+
+// One X12 835 (electronic remittance advice) as received. Append-only (database trigger).
+model Remittance {
+  id                  String           @id @default(uuid(7))
+  fileName            String
+  content             String // the file exactly as received
+  contentSha256       String           @unique // the same file can't be imported twice
+  source              RemittanceSource
+  payerId             String? // matched from the payer ID in the file
+  payerName           String // N1*PR
+  payerIdentifier     String // TRN03: payer's company ID
+  traceNumber         String // TRN02: check number or EFT trace number
+  paymentMethod       String // BPR04: CHK, ACH, NON (no payment)
+  paymentCents        Int // BPR02
+  paymentDate         DateTime         @db.Date // BPR16
+  providerAdjustments Json? // PLB: provider-level adjustments (interest, recoupments)
+  importedById        String
+  importedAt          DateTime         @default(now())
+
+  payer      Payer?            @relation(fields: [payerId], references: [id])
+  importedBy User              @relation(fields: [importedById], references: [id], onDelete: Restrict)
+  claims     RemittanceClaim[]
+
+  // A payer never reuses a trace number: this stops a re-sent payment from posting twice.
+  @@unique([payerIdentifier, traceNumber])
+  @@index([importedAt])
+  @@map("remittance")
+}
+
+enum PostingStatus {
+  POSTED // matched to a claim and posted to the ledger
+  UNMATCHED // no claim with this patient control number: a biller must match it
+  EXCEPTION // matched, but needs a person (e.g. a payer reversal of an unknown payment)
+  RESOLVED // a person reviewed it and closed it without posting (duplicate, not our claim)
+}
+
+// One claim (CLP loop) in an 835.
+model RemittanceClaim {
+  id                         String        @id @default(uuid(7))
+  remittanceId               String
+  sequence                   Int // order in the file
+  patientControlNumber       String // CLP01: our claim number, as the payer sent it back
+  statusCode                 String // CLP02: 1 processed as primary, 4 denied, 22 reversal, ...
+  chargeCents                Int // CLP03
+  paidCents                  Int // CLP04
+  patientResponsibilityCents Int // CLP05
+  payerClaimControlNumber    String? // CLP07
+  patientName                String? // NM1*QC as the payer sent it
+  remarkCodes                String[] // claim-level RARC (MOA/MIA)
+  claimId                    String?
+  postingStatus              PostingStatus
+  exceptionReason            String?
+  resolutionNote             String? // why it was closed without posting
+  postedAt                   DateTime? // when it was posted, or closed without posting
+  postedById                 String?
+
+  remittance    Remittance              @relation(fields: [remittanceId], references: [id])
+  claim         Claim?                  @relation(fields: [claimId], references: [id])
+  postedBy      User?                   @relation(fields: [postedById], references: [id], onDelete: Restrict)
+  lines         RemittanceServiceLine[]
+  adjustments   RemittanceAdjustment[]
+  ledgerEntries LedgerEntry[]
+
+  @@unique([remittanceId, sequence])
+  @@index([claimId])
+  @@index([postingStatus])
+  @@map("remittance_claim")
+}
+
+// SVC loop: how the payer processed one service line.
+model RemittanceServiceLine {
+  id                String    @id @default(uuid(7))
+  remittanceClaimId String
+  sequence          Int
+  lineItemControl   String? // REF*6R: our claim line number, sent on the 837
+  procedureCode     String?
+  modifiers         String[]
+  revenueCode       String?   @db.Char(4)
+  chargeCents       Int
+  paidCents         Int
+  allowedCents      Int? // AMT*B6
+  units             Int?
+  serviceDate       DateTime? @db.Date
+  remarkCodes       String[] // LQ*HE
+
+  remittanceClaim RemittanceClaim        @relation(fields: [remittanceClaimId], references: [id], onDelete: Cascade)
+  adjustments     RemittanceAdjustment[]
+
+  @@unique([remittanceClaimId, sequence])
+  @@map("remittance_service_line")
+}
+
+enum AdjustmentCategory {
+  CONTRACTUAL // posted automatically: the contract says the hospital can't collect it
+  PATIENT // PR group: moved to the patient's balance
+  DENIAL // not posted: stays open on the claim until it is corrected, appealed or written off
+}
+
+// One CAS reason (group + CARC + amount), on the claim or on a service line.
+model RemittanceAdjustment {
+  id                String             @id @default(uuid(7))
+  remittanceClaimId String
+  serviceLineId     String?
+  groupCode         String             @db.Char(2)
+  reasonCode        String // CARC
+  amountCents       Int
+  category          AdjustmentCategory
+
+  remittanceClaim RemittanceClaim        @relation(fields: [remittanceClaimId], references: [id], onDelete: Cascade)
+  serviceLine     RemittanceServiceLine? @relation(fields: [serviceLineId], references: [id], onDelete: Cascade)
+
+  @@index([remittanceClaimId])
+  @@map("remittance_adjustment")
+}
+
+enum AdjustmentRequestStatus {
+  PENDING // over the requester's limit: waits for a Revenue Cycle Manager
+  APPROVED
+  REJECTED
+}
+
+// UC-15: a write-off. Within the requester's limit it is approved at once; above it a
+// manager who is not the requester must approve (separation of duties, CHECK constraint).
+model AdjustmentRequest {
+  id            String                  @id @default(uuid(7))
+  encounterId   String
+  claimId       String
+  amountCents   Int // positive: how much to write off
+  reasonCode    String
+  note          String
+  status        AdjustmentRequestStatus
+  requestedById String
+  requestedAt   DateTime                @default(now())
+  decidedById   String? // null when approved automatically within the limit
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  encounter     Encounter     @relation(fields: [encounterId], references: [id])
+  claim         Claim         @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  requestedBy   User          @relation("AdjustmentRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy     User?         @relation("AdjustmentDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@index([status, requestedAt])
+  @@map("adjustment_request")
 }
 
 // ─────────────────────────────────────────────

@@ -12,8 +12,8 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 | 2. Patients, insurance coverage, eligibility (mock 270/271), encounters | ✅ Done |
 | 3. Charge master, charge capture, coding | ✅ Done |
 | 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | ✅ Done |
-| 5. 835 remittance import, payment posting, ledger, denials | Next |
-| 6. Patient statements, KPI reports, audit log screen | Planned |
+| 5. 835 remittance import, payment posting, ledger, denials, write-offs | ✅ Done |
+| 6. Patient statements, KPI reports, audit log screen | Next |
 | 7. MFA, tests, deploy | Planned |
 
 Full requirements, use cases and business rules: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
@@ -63,7 +63,12 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | Charge math | CHECK constraints: total = quantity × unit price, at most 4 modifiers, reversal lines must be negative |
 | Price history | A CDM price change closes the old row and adds a new one from a future date. A Postgres **exclusion constraint** (`btree_gist`) stops two prices for one charge code covering the same day. Each charge copies the price in effect on its service date |
 | Facility vs doctor charges | CHECK constraints: hospital (facility) lines need a revenue code; doctor (professional) lines need a rendering provider |
-| Submitted claims | A **trigger** stops a submitted claim from being deleted and its lines from changing. Corrections will go out as replacement claims (frequency 7, milestone 5) |
+| Submitted claims | A **trigger** stops a submitted claim from being deleted and its lines from changing. Corrections go out as a replacement claim (frequency 7, `REF*F8` = the payer's claim number); sending it closes the original and moves its charges with reversal rows |
+| Account ledger | Charges, payments, adjustments and write-offs are **append-only** ledger rows (trigger), split into a payer and a patient balance. Balances are always summed, never stored. A trigger checks that a reversal cancels its original exactly |
+| 835 import | A file must pass envelope checks and **balancing** (billed − paid = adjustments for every claim and line; check amount = claim payments − PLB) before anything posts. The same file or trace number can't be imported twice |
+| Payment posting | Contract write-downs (CO-45) post automatically, PR amounts move to the patient balance, **denials stay open** on the claim. Each claim row is locked (`SELECT … FOR UPDATE`) while posting; a second payment without a reversal becomes an exception, not a double posting |
+| 835 data | The received file is kept as-is; a trigger stops anyone changing what the payer sent |
+| Write-offs | Within the user's limit ($250 biller) they post at once; above it a Revenue Cycle Manager approves. A CHECK constraint stops anyone approving their own request |
 | X12 files | Every 837 passes an envelope check (ISA/IEA, GS/GE, ST/SE counts, HL tree) before it is saved; ISA13 comes from a sequence |
 | Coding rules | Principal diagnosis required and never an external cause code (V00–Y99); up to 25 diagnoses (837I), first 12 used on the 837P; coding locks when complete and can be reopened until billed |
 
@@ -115,7 +120,9 @@ src/
     eligibility.ts     mock payer for 270/271 eligibility checks
     coding.ts          coding checklist, modifiers, ICD-10 rules, revenue code totals
     claims/            build (837I + one 837P per doctor), scrubber rules, UB-04 / CMS-1500 PDFs
-    x12/               X12 837I / 837P writer and envelope checker
+    x12/               X12 837I / 837P writer, 835 parser + writer, envelope and balancing checks
+    payments/          posting rules, CARC/RARC codes, demo payer, 835 import service
+    denials/           appeal, replacement claim, write-off with approval
     validation/        Zod schemas shared by forms and server actions
     data/              data access layer: role check + audit on every PHI read
   app/
@@ -125,7 +132,9 @@ src/
       encounters/      work queues, register, discharge, cancel
       coding/          coding queue (DNFB), coding workspace, charge capture
       admin/charge-master/  price list with history and scheduled price changes
-      claims/          ready to bill, scrubber results, submit, PDF and 837 downloads
+      claims/          ready to bill, scrubber results, submit, PDF and 837 downloads, payments and follow-up
+      payments/        835 remittances, import, needs-matching queue, 835 downloads
+      denials/         denial queue by reason and age, write-off approvals
 docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 ```
 
@@ -136,3 +145,4 @@ docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
 - `npm run db:seed` is safe to run again: it adds new ICD-10 codes, and seeds charges ("charge drops" from department systems) and finished coding for older visits only once.
 - Claim PDFs are data facsimiles with the UB-04 form locator (FL) and CMS-1500 item numbers, not copies of the official red forms (NUBC and NUCC own those layouts). 837 files are marked as test (ISA15 = T) and go to a demo clearinghouse.
 - Eligibility checks use a mock payer. To see the error cases: a Medicare member ID that isn't a valid MBI returns AAA 72, and any member ID ending in `000` returns AAA 75 (subscriber not found).
+- Payer responses come from a **demo payer** (Payments → "Get payer responses"). It acknowledges new claims (277CA), then sends real X12 835 files that go through the same import and posting code as an uploaded file. Results are repeatable per claim: contract rates by payer type, copay/deductible/coinsurance from the mock 271, 2% Medicare sequestration, CO-4 or CO-16 on lines the scrubber warned about, and about 15% typical denials (CO-22, CO-50, CO-97). About 1 claim in 8 stays "in process" for one more run, and 1 in 25 comes back with a mangled claim number for the needs-matching queue.

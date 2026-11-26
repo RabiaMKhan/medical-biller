@@ -15,6 +15,7 @@ export function claimDocument(overrides: Partial<ClaimDocument> = {}): ClaimDocu
     encounterType: "EMERGENCY",
     accountNumber: "4000000123",
     frequencyCode: "1",
+    originalReference: null,
     billTypeCode: "0131",
     placeOfServiceCode: null,
     statementFrom: day("2026-11-20"),
