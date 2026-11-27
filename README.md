@@ -4,6 +4,8 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 
 > **Demo project.** Every patient, payer, provider and staff member is fictional. Don't enter real patient data.
 
+**Live demo: [medical-biller.vercel.app](https://medical-biller.vercel.app)**. Pick a role on the sign-in page to sign in with one click. The demo database resets every night.
+
 ## Status
 
 | Milestone | Status |
@@ -14,7 +16,7 @@ A hospital revenue cycle app for **US outpatient and emergency department (ED) b
 | 4. Claims: build, scrub, X12 837I/837P files, UB-04 / CMS-1500 PDFs | ✅ Done |
 | 5. 835 remittance import, payment posting, ledger, denials, write-offs | ✅ Done |
 | 6. Patient statements and payments, self-pay, KPI reports, audit log screen | ✅ Done |
-| 7. MFA, tests, deploy | Next |
+| 7. MFA, staff accounts, security pass, CI, deploy | ✅ Done |
 
 Full requirements, use cases and business rules: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
@@ -109,6 +111,24 @@ On the sign-in page, pick a demo role to sign in with one click. To see the full
 | `npm run lint` | ESLint |
 | `npm run db:reset` | Drop everything, migrate and seed again |
 
+## Deployment
+
+| Piece | Setup |
+|---|---|
+| Hosting | Vercel, region `iad1` (US East), next to the database |
+| Database | Neon Postgres (US East). The app uses the pooled connection; migrations and the seed use the direct one |
+| Secrets | Vercel **sensitive** variables: they can't be read back, even with the CLI. `.env*` files are never uploaded (`.vercelignore`) |
+| CI | GitHub Actions on every push: lint, types, tests, build, and a fresh Postgres 18 install (all migrations, seed run twice, schema drift check) |
+| Nightly reset | A scheduled GitHub Action drops the demo database, applies every migration and seeds it again at 07:00 UTC, so each day starts clean. It has its own GitHub secrets (`DEMO_DATABASE_URL` = direct Neon URL, `DEMO_PASSWORD`) |
+
+| Variable | Production |
+|---|---|
+| `DATABASE_URL` | Neon pooled URL, set by the Vercel Neon integration |
+| `BETTER_AUTH_URL` | `https://medical-biller.vercel.app` |
+| `BETTER_AUTH_SECRET` | 32 random bytes |
+| `DEMO_MODE` | `true`: one-click role logins, demo accounts exempt from MFA and lockout, masked IPs. Use `false` for a real hospital |
+| `DEMO_PASSWORD` | random, shared by the six demo accounts |
+
 ## Project structure
 
 ```
@@ -117,9 +137,9 @@ prisma/
   migrations/          SQL migrations, including the audit log trigger
   seed.ts              fictional hospital data
 src/
-  proxy.ts             redirects signed-out users (optimistic check)
+  proxy.ts             Content Security Policy nonce, redirects signed-out users (optimistic check)
   lib/
-    auth.ts            Better Auth: sessions, lockout, rate limit, audit hooks
+    auth.ts            Better Auth: sessions, MFA, lockout, rate limit, admin API rules, audit hooks
     session.ts         data access layer: requireUser(), requirePermission()
     permissions.ts     roles and permissions
     audit.ts           append-only audit log writer
