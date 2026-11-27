@@ -30,6 +30,8 @@ jobs:
           test -n "$DEMO_PASSWORD" || { echo "Set the DEMO_PASSWORD secret first"; exit 1; }
           case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) echo "DEMO_DATABASE_URL must be only the URL, starting with postgresql:// (no quotes, no variable name)"; exit 1;; esac
           case "$DATABASE_URL" in *-pooler.*) echo "DEMO_DATABASE_URL must be the direct (unpooled) Neon URL"; exit 1;; esac
+          # Prisma prints the database host; this repo's logs are public, so hide it in later steps.
+          echo "::add-mask::$(printf '%s' "$DATABASE_URL" | sed -E 's#^[^@]*@([^/:?]+).*#\1#')"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
