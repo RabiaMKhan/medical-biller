@@ -1,8 +1,10 @@
 # Never upload secrets, build output or local tooling.
+# A leading "/" means "only at the project root": a bare "coverage" would also skip
+# src/app/(app)/patients/[id]/coverage and break the build.
 .env*
 !.env.example
-.next
-node_modules
-.claude
-src/generated
-coverage
+/.next
+/node_modules
+/.claude
+/src/generated
+/coverage
