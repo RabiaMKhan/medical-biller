@@ -19,7 +19,16 @@ export function isDemoMode(): boolean {
   return process.env.DEMO_MODE === "true";
 }
 
-/** Demo accounts are public through the demo buttons, so lockout would only let strangers block them. */
+const DEMO_EMAILS = new Set(Object.values(DEMO_USERS).map((u) => u.email));
+
+/**
+ * The six shared one-click accounts, only while DEMO_MODE is on. They are public, so
+ * lockout, MFA and admin changes would only let strangers block each other.
+ * Accounts an admin creates are never demo accounts, even on the demo domain.
+ */
 export function isDemoAccount(email: string): boolean {
-  return isDemoMode() && email.toLowerCase().endsWith(`@${DEMO_EMAIL_DOMAIN}`);
+  return isDemoMode() && DEMO_EMAILS.has(email.trim().toLowerCase());
 }
+
+/** On the public demo, new accounts must use a reserved .example address, so no real person's email is stored. */
+export const isReservedExampleEmail = (email: string) => /\.example$/i.test(email.trim());

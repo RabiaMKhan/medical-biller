@@ -16,9 +16,14 @@ import { auditUserAction, recordAudit } from "./audit";
 const savedRow = () => mockCreate.mock.calls[0][0].data;
 
 describe("audit log rows name the person who acted", () => {
+  const demoMode = process.env.DEMO_MODE;
   beforeEach(() => {
     mockCreate.mockReset();
     mockFindUser.mockReset();
+    process.env.DEMO_MODE = "false"; // a real hospital deployment
+  });
+  afterAll(() => {
+    process.env.DEMO_MODE = demoMode;
   });
 
   it("stores the signed-in user's name, role and IP", async () => {
@@ -33,6 +38,12 @@ describe("audit log rows name the person who acted", () => {
       ipAddress: "10.0.0.5", // first hop of x-forwarded-for
     });
     expect(mockFindUser).not.toHaveBeenCalled();
+  });
+
+  it("on the public demo, keeps only the visitor's network and no browser string (GDPR)", async () => {
+    process.env.DEMO_MODE = "true";
+    await auditUserAction({ id: "user-1", name: "Maria Lopez", role: "patient_access" }, { action: "VIEW", entityType: "Patient", entityId: "p-1" });
+    expect(savedRow()).toMatchObject({ ipAddress: "10.0.0.0", userAgent: null });
   });
 
   it("looks the name up when a caller passes only the user ID", async () => {

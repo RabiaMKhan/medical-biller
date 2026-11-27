@@ -1,0 +1,40 @@
+# Rebuilds the public demo database every night: visitors change the data (payments,
+# write-offs, new staff), so the demo starts clean each day. The seed dates everything
+# relative to today, so the billing history and reports always look current.
+name: Reset demo database
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC: 1 am hospital time (Chicago), noon in Lahore
+  workflow_dispatch: # run it by hand from the Actions tab (also for the first setup)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      # Direct (unpooled) Neon connection: migrations need a session, not a pooler.
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      DEMO_MODE: "true"
+    steps:
+      - name: Stop if the secrets are missing
+        run: |
+          test -n "$DATABASE_URL" || { echo "Set the DEMO_DATABASE_URL secret first"; exit 1; }
+          test -n "$DEMO_PASSWORD" || { echo "Set the DEMO_PASSWORD secret first"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Drop everything and apply all migrations
+        run: npx prisma migrate reset --force
+      - name: Seed the fictional hospital and its billing history
+        run: npx prisma db seed

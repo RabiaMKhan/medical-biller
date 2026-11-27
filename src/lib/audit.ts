@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import type { AuditAction } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { isDemoMode } from "./demo";
+import { anonymizeIp } from "./ip";
 
 export type AuditEntry = {
   action: AuditAction;
@@ -62,11 +64,14 @@ export async function auditUserAction(
   );
 }
 
-/** Client IP and user agent from request headers (first hop of x-forwarded-for). */
+/**
+ * Client IP and user agent from request headers (first hop of x-forwarded-for).
+ * On the public demo the visitors are real people, so their IP is shortened to the network
+ * part and the browser string is dropped (GDPR data minimisation). Real deployments keep both.
+ */
 export function requestMeta(headers?: Headers | null) {
   const forwarded = headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return {
-    ipAddress: forwarded || headers?.get("x-real-ip") || null,
-    userAgent: headers?.get("user-agent") ?? null,
-  };
+  const ip = forwarded || headers?.get("x-real-ip") || null;
+  if (isDemoMode()) return { ipAddress: ip ? anonymizeIp(ip) : null, userAgent: null };
+  return { ipAddress: ip, userAgent: headers?.get("user-agent") ?? null };
 }

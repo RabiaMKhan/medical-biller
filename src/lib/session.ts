@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "./auth";
 import { db } from "./db";
+import { isDemoAccount } from "./demo";
 import { can, isRoleName, type PermissionRequest, type RoleName } from "./permissions";
 
 /** Even an active session ends after 12 hours (one shift). */
@@ -16,6 +17,12 @@ export type CurrentUser = {
   role: RoleName;
   sessionId: string;
   sessionCreatedAt: Date;
+  /** Authenticator-app MFA is set up. Required for every real staff account. */
+  mfaEnabled: boolean;
+  /** Admin-set password not yet replaced by the user's own. */
+  passwordChangeRequired: boolean;
+  /** A shared one-click demo account (only while DEMO_MODE is on): exempt from MFA. */
+  demo: boolean;
 };
 
 /**
@@ -49,12 +56,28 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role,
     sessionId: session.session.id,
     sessionCreatedAt: createdAt,
+    mfaEnabled: Boolean(session.user.twoFactorEnabled),
+    passwordChangeRequired: Boolean(session.user.passwordChangeRequired),
+    demo: isDemoAccount(session.user.email),
   };
 });
 
-export async function requireUser(): Promise<CurrentUser> {
+/** Signed in, but maybe still setting up: only for the account setup pages. */
+export async function requireSignedIn(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+/**
+ * Signed in and fully set up. Every page, server action and route handler goes through here
+ * (directly or via requirePermission), so a user who hasn't picked their own password or set up
+ * MFA can't read or change anything, even by calling an action directly.
+ */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await requireSignedIn();
+  if (user.passwordChangeRequired) redirect("/account/password");
+  if (!user.mfaEnabled && !user.demo) redirect("/account/mfa");
   return user;
 }
 

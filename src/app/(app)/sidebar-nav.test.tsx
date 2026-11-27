@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { navFor } from "@/lib/nav";
+import { navFor, type NavItem } from "@/lib/nav";
 import { SidebarNav } from "./sidebar-nav";
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
@@ -25,10 +25,12 @@ describe("SidebarNav", () => {
   });
 
   it("renders pages that aren't built yet as disabled, not as links", () => {
-    render(<SidebarNav items={navFor("admin")} />);
+    const comingSoon: NavItem = { label: "Coming soon", href: "/later", icon: "reports", section: "Insights", ready: false };
+    render(<SidebarNav items={[...navFor("admin"), comingSoon]} />);
 
-    expect(screen.getByText("Users").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByRole("link", { name: /Users/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Coming soon").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("link", { name: /Coming soon/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Users/ })).toHaveAttribute("href", "/admin/users");
   });
 
   it("gives the Compliance Auditor the audit log and reports, but no money work queues", () => {

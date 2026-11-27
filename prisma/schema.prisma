@@ -17,23 +17,28 @@ datasource db {
 // ─────────────────────────────────────────────
 
 model User {
-  id               String    @id
-  name             String
-  email            String    @unique
-  emailVerified    Boolean   @default(false)
-  image            String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                     String    @id
+  name                   String
+  email                  String    @unique
+  emailVerified          Boolean   @default(false)
+  image                  String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
   // admin plugin
-  role             String?
-  banned           Boolean?  @default(false)
-  banReason        String?
-  banExpires       DateTime?
+  role                   String?
+  banned                 Boolean?  @default(false)
+  banReason              String?
+  banExpires             DateTime?
   // account lockout (managed by our auth hooks, never set through the auth API)
-  failedLoginCount Int       @default(0)
-  lockedUntil      DateTime?
+  failedLoginCount       Int       @default(0)
+  lockedUntil            DateTime?
+  // MFA (Better Auth two-factor plugin): required for every real staff account.
+  twoFactorEnabled       Boolean?  @default(false)
+  // Set when an admin creates the account or resets the password: the user must pick their own.
+  passwordChangeRequired Boolean   @default(false)
 
   sessions             Session[]
+  twoFactors           TwoFactor[]
   accounts             Account[]
   auditLogs            AuditLog[]
   eligibilityChecks    EligibilityCheck[]
@@ -89,6 +94,22 @@ model Account {
 
   @@index([userId])
   @@map("account")
+}
+
+// Authenticator-app (TOTP) secret and backup codes, both encrypted by Better Auth.
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+  @@map("two_factor")
 }
 
 model Verification {

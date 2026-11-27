@@ -45,9 +45,15 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | Audit of PHI access | Every patient search, chart view and change writes an audit row from the **data layer**, so no page can forget. A change and its audit row commit in **one transaction**. Each row names who acted (staff name as it was at the time, role, user ID, IP). Details hold IDs and counts, never patient names or search text |
 | Defence in depth | Pages call `requirePermission()`, and the data layer checks the role again (`assertCan()`), so a page that forgets its check still can't read data |
 | No PHI in URLs or logs | Patient search text goes in the POST body of a server action, not the URL. Records are opened by ID. The audit log's patient filter takes an MRN in a POST and puts only the patient ID in the URL. Dev logging of server action arguments is turned off |
-| Person authentication | Hashed passwords (scrypt), lockout after 5 failed attempts, sign-in rate limit |
+| Person authentication | Hashed passwords (scrypt), 12+ characters, lockout after 5 failed attempts, sign-in rate limit |
+| MFA | Required for every staff account: a 6-digit code from an authenticator app (TOTP, RFC 6238) at each sign-in, with 10 one-time backup codes. Secrets are stored encrypted. The session only starts after the code; 5 code guesses a minute, and 5 wrong codes lock the account for 15 minutes. Users can't turn MFA off; an admin resets it if a phone is lost |
+| First sign-in | Admins create accounts with a one-time password. The user must choose their own password, then set up MFA, before any page, action or download works (enforced in `requireUser()`, not just the menu) |
+| Account lifecycle | One account per person. Deactivating ends every session at once. No deletion and no impersonation (both blocked in the auth layer), so the audit trail always shows the real person. Staff can't rename themselves (the name is copied into every audit row) |
+| Admin API is server-only | Better Auth's admin endpoints refuse calls from the browser: the Users screen reaches them only through server actions, which add the app's rules (one-time password, forced change, `.example` emails on the demo). A direct call could otherwise mark MFA as set up |
 | No PHI caching | Next.js Cache Components is off. Pages render per request with `Cache-Control: no-store` |
 | Transmission | Secure, httpOnly cookies. HSTS, `X-Frame-Options: DENY`, `no-referrer` |
+| Content Security Policy | A fresh nonce per request: only scripts the server rendered can run, which blocks injected scripts (XSS). No framing, no plugins, forms post only to this site |
+| Public demo safeguards | The six one-click demo accounts are exempt from MFA and lockout, and nobody can change them (role, password, MFA, deactivation), so one visitor can't lock out the others. New accounts must use a reserved `.example` email, so no real address is stored. Visitor IPs are cut to their network part and browser strings aren't kept, in the audit log and in the sessions table (GDPR data minimisation). Visitors on a shared demo account can't list or end each other's sessions, and payers can't be deactivated. The database resets every night |
 
 ## Data integrity
 
@@ -68,7 +74,7 @@ Designed around the HIPAA Security Rule technical safeguards (45 CFR 164.312). I
 | 835 import | A file must pass envelope checks and **balancing** (billed − paid = adjustments for every claim and line; check amount = claim payments − PLB) before anything posts. The same file or trace number can't be imported twice |
 | Payment posting | Contract write-downs (CO-45) post automatically, PR amounts move to the patient balance, **denials stay open** on the claim. Each claim row is locked (`SELECT … FOR UPDATE`) while posting; a second payment without a reversal becomes an exception, not a double posting |
 | 835 data | The received file is kept as-is; a trigger stops anyone changing what the payer sent |
-| Write-offs | Within the user's limit ($250 biller) they post at once; above it a Revenue Cycle Manager approves. A CHECK constraint stops anyone approving their own request |
+| Write-offs | Within the user's limit ($250 biller) they post at once; above it a Revenue Cycle Manager approves. The limit counts everything that person already wrote off on the claim without a manager, so splitting a large write-off into small ones doesn't work. A CHECK constraint stops anyone approving their own request |
 | Patient payments | Each payment is a receipt (number from a sequence) applied to the oldest open visit first. The patient row is locked (`SELECT … FOR UPDATE`) while it posts, so two clerks can't spend the same balance. Overpayments are refused (no credit balances yet) |
 | No card numbers | Receipts are append-only (trigger). A CHECK constraint refuses any reference with 12+ digits in a row, so a card number can't be stored even by a bug or a direct SQL insert (PCI DSS) |
 | Patient statements | The header is a snapshot; the lines are rebuilt "as of" the statement time from the append-only ledger, so a later payment never changes an old statement. Statement, second notice, final notice every 28 days while a balance is open |
@@ -93,7 +99,7 @@ npm run db:seed             # fictional hospital, staff, patients, encounters
 npm run dev                 # http://localhost:3010
 ```
 
-On the sign-in page, pick a demo role to sign in with one click.
+On the sign-in page, pick a demo role to sign in with one click. To see the full MFA flow, sign in as the System Admin, add a staff member (with a `.example` email), sign out, and sign in as them: you choose a password, scan the QR code with an authenticator app and enter a code.
 
 | Script | What it does |
 |---|---|
@@ -134,12 +140,15 @@ src/
     validation/        Zod schemas shared by forms and server actions
     data/              data access layer: role check + audit on every PHI read
   app/
-    login/             sign-in form and demo role buttons
+    login/             sign-in form (password, then the MFA code) and demo role buttons
+    account/           first sign-in: choose your own password, set up MFA
     (app)/             signed-in area: sidebar, idle timer, dashboard
       patients/        search, register, chart, coverage, eligibility
       encounters/      work queues, register, discharge, cancel
       coding/          coding queue (DNFB), coding workspace, charge capture
       admin/charge-master/  price list with history and scheduled price changes
+      admin/users/     staff accounts: add, role, deactivate, end sessions, unlock, reset password or MFA
+      admin/payers/    payer rules the scrubber uses (timely filing, prior auth)
       claims/          ready to bill, scrubber results, submit, PDF and 837 downloads, payments and follow-up
       payments/        835 remittances, import, needs-matching queue, 835 downloads
       denials/         denial queue by reason and age, write-off approvals
@@ -147,6 +156,7 @@ src/
       reports/         KPI dashboard: A/R aging chart, denials by reason, collections, DNFB
       audit-log/       audit log screen and CSV export (Compliance Auditor)
 docs/REQUIREMENTS.md   scope, use cases, business rules, KPIs
+.github/workflows/     CI (lint, types, tests, build, fresh database) and the nightly demo reset
 ```
 
 ## Data and code sets

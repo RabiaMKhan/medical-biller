@@ -233,7 +233,13 @@ export function requestWriteOff(user: CurrentUser, input: { claimId: string; amo
     const available = balance - (_sum.amountCents ?? 0);
     if (input.amountCents > available) throw new Refused(`Only ${formatCents(Math.max(0, available))} is open on this claim (after pending write-offs).`);
 
-    const withinLimit = input.amountCents <= writeOffLimit(user.role);
+    // The limit counts everything this person has written off on this claim without a manager,
+    // so 20 requests of $250 can't add up to a $5,000 write-off nobody approved.
+    const { _sum: alreadyWithoutManager } = await tx.adjustmentRequest.aggregate({
+      where: { claimId: claim.id, requestedById: user.id, status: "APPROVED", decidedById: null },
+      _sum: { amountCents: true },
+    });
+    const withinLimit = (alreadyWithoutManager.amountCents ?? 0) + input.amountCents <= writeOffLimit(user.role);
     const request = await tx.adjustmentRequest.create({
       data: {
         encounterId: claim.encounterId,

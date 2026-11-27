@@ -1,0 +1,67 @@
+# Runs on every push and pull request: the same checks as before each milestone commit.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    env:
+      # Placeholders: nothing here connects to a real database or holds a real secret.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-real
+      BETTER_AUTH_URL: http://localhost:3010
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npx eslint
+      - run: npx jest --ci
+      - run: npx next build
+
+  database:
+    name: Fresh install (migrations, seed, drift)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: medbill
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: medical_biller
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medbill" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://medbill:ci-only-password@localhost:5432/medical_biller
+      DEMO_PASSWORD: ci-only-demo-password
+      DEMO_MODE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply every migration to an empty database
+        run: npx prisma migrate deploy
+      - name: "Seed twice (the second run must change nothing)"
+        run: npx prisma db seed && npx prisma db seed
+      - name: Schema and migrations agree (no drift)
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code

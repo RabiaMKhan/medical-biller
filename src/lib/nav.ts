@@ -37,9 +37,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Statements", href: "/statements", icon: "statements", section: "Work", permission: { payment: ["read"] }, ready: true },
   { label: "Reports", href: "/reports", icon: "reports", section: "Insights", permission: { report: ["read"] }, ready: true },
   { label: "Audit log", href: "/audit-log", icon: "audit", section: "Insights", permission: { auditLog: ["read"] }, ready: true },
-  { label: "Users", href: "/admin/users", icon: "users", section: "Admin", permission: { user: ["list"] }, ready: false },
+  { label: "Users", href: "/admin/users", icon: "users", section: "Admin", permission: { user: ["list"] }, ready: true },
   { label: "Charge master", href: "/admin/charge-master", icon: "chargeMaster", section: "Admin", permission: { chargeMaster: ["update"] }, ready: true },
-  { label: "Payers", href: "/admin/payers", icon: "payers", section: "Admin", permission: { payer: ["update"] }, ready: false },
+  { label: "Payers", href: "/admin/payers", icon: "payers", section: "Admin", permission: { payer: ["update"] }, ready: true },
 ];
 
 /** Menu items the role is allowed to see. */

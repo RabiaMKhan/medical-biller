@@ -1,0 +1,8 @@
+# Never upload secrets, build output or local tooling.
+.env*
+!.env.example
+.next
+node_modules
+.claude
+src/generated
+coverage
