@@ -25,9 +25,18 @@ describe("SidebarNav", () => {
   });
 
   it("renders pages that aren't built yet as disabled, not as links", () => {
+    render(<SidebarNav items={navFor("admin")} />);
+
+    expect(screen.getByText("Users").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("link", { name: /Users/ })).not.toBeInTheDocument();
+  });
+
+  it("gives the Compliance Auditor the audit log and reports, but no money work queues", () => {
     render(<SidebarNav items={navFor("compliance_auditor")} />);
 
-    expect(screen.getByText("Audit log").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByRole("link", { name: /Audit log/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Audit log/ })).toHaveAttribute("href", "/audit-log");
+    expect(screen.getByRole("link", { name: /Reports/ })).toHaveAttribute("href", "/reports");
+    expect(screen.queryByText("Statements")).toBeInTheDocument(); // read-only view of patient balances
+    expect(screen.queryByText("Denials")).not.toBeInTheDocument();
   });
 });

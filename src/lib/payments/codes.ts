@@ -99,6 +99,7 @@ export const LEDGER_TYPE_LABELS: Record<LedgerEntryType, string> = {
   TRANSFER: "Transfer",
   WRITE_OFF: "Write-off",
   REVERSAL: "Reversal",
+  PATIENT_PAYMENT: "Patient payment",
 };
 
 // ── Write-offs (UC-15) ──────────────────────────────

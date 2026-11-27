@@ -49,6 +49,8 @@ model User {
   postedRemittances    RemittanceClaim[]
   requestedAdjustments AdjustmentRequest[]  @relation("AdjustmentRequestedBy")
   decidedAdjustments   AdjustmentRequest[]  @relation("AdjustmentDecidedBy")
+  patientPayments      PatientPayment[]
+  patientStatements    PatientStatement[]
 
   @@map("user")
 }
@@ -312,6 +314,8 @@ model Patient {
 
   coverages  Coverage[]
   encounters Encounter[]
+  payments   PatientPayment[]
+  statements PatientStatement[]
 
   @@index([lastName, firstName])
   @@index([dateOfBirth])
@@ -686,6 +690,7 @@ enum LedgerEntryType {
   TRANSFER // patient responsibility moved from insurance to patient: always a pair of rows
   WRITE_OFF // approved adjustment (denial write-off, small balance)
   REVERSAL // cancels one earlier entry with the opposite amount
+  PATIENT_PAYMENT // money from the patient (cash, check, card, online)
 }
 
 // The hospital account (one per encounter) as a ledger. Append-only (database trigger):
@@ -703,6 +708,7 @@ model LedgerEntry {
   description         String
   remittanceClaimId   String?
   adjustmentRequestId String?
+  patientPaymentId    String?
   reversesEntryId     String?         @unique // an entry can be reversed only once
   postedById          String
   postedAt            DateTime        @default(now())
@@ -711,6 +717,7 @@ model LedgerEntry {
   claim             Claim?             @relation(fields: [claimId], references: [id], onDelete: Restrict)
   remittanceClaim   RemittanceClaim?   @relation(fields: [remittanceClaimId], references: [id], onDelete: Restrict)
   adjustmentRequest AdjustmentRequest? @relation(fields: [adjustmentRequestId], references: [id], onDelete: Restrict)
+  patientPayment    PatientPayment?    @relation(fields: [patientPaymentId], references: [id], onDelete: Restrict)
   reverses          LedgerEntry?       @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
   reversedBy        LedgerEntry?       @relation("LedgerReversal")
   postedBy          User               @relation(fields: [postedById], references: [id], onDelete: Restrict)
@@ -869,6 +876,55 @@ model AdjustmentRequest {
 
   @@index([status, requestedAt])
   @@map("adjustment_request")
+}
+
+enum PatientPaymentMethod {
+  CASH
+  CHECK
+  CARD
+  ONLINE
+}
+
+// One payment from a patient (a receipt). It is applied to their oldest open visits first;
+// each part is a PATIENT_PAYMENT ledger row. Append-only (database trigger).
+model PatientPayment {
+  id            String               @id @default(uuid(7))
+  receiptNumber String               @unique @default(dbgenerated("('R'::text || lpad((nextval('patient_receipt_seq'::regclass))::text, 8, '0'::text))"))
+  patientId     String
+  amountCents   Int
+  method        PatientPaymentMethod
+  reference     String? // check number or card authorization code. Never a card number (CHECK constraint)
+  receivedOn    DateTime             @db.Date
+  postedById    String
+  postedAt      DateTime             @default(now())
+
+  patient       Patient       @relation(fields: [patientId], references: [id])
+  postedBy      User          @relation(fields: [postedById], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@index([patientId, receivedOn])
+  @@map("patient_payment")
+}
+
+// A patient statement as it was sent. The header is a snapshot; the lines are rebuilt from
+// the ledger as it stood at createdAt, which works because the ledger is append-only.
+model PatientStatement {
+  id              String   @id @default(uuid(7))
+  statementNumber String   @unique @default(dbgenerated("('S'::text || lpad((nextval('patient_statement_seq'::regclass))::text, 8, '0'::text))"))
+  patientId       String
+  noticeNumber    Int // 1 statement, 2 second notice, 3+ final notice
+  statementDate   DateTime @db.Date
+  dueDate         DateTime @db.Date
+  balanceCents    Int
+  createdById     String
+  createdAt       DateTime @default(now())
+
+  patient   Patient @relation(fields: [patientId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, createdAt])
+  @@index([statementDate])
+  @@map("patient_statement")
 }
 
 // ─────────────────────────────────────────────

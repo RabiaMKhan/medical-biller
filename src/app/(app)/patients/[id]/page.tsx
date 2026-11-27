@@ -8,11 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ENCOUNTER_TYPE_LABELS, SEX_LABELS } from "@/lib/codes";
+import { getPatientBilling } from "@/lib/data/patient-billing";
 import { getPatientChart } from "@/lib/data/patients";
+import { hospitalToday, toDateInput } from "@/lib/dates";
+import { formatCents } from "@/lib/money";
+import { noticeLabel, PAYMENT_METHOD_LABELS } from "@/lib/patient-billing/rules";
 import { formatDateOnly, formatDateTime } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { recordId } from "@/lib/validation/fields";
+import { CreateStatementButton, PostPaymentButton } from "../../statements/statement-controls";
 import { CoverageList } from "./coverage-list";
 
 // The title is generic on purpose: browser tabs and history must not show patient names.
@@ -25,6 +30,8 @@ export default async function PatientChartPage({ params }: PageProps<"/patients/
   const chart = await getPatientChart(user, id.data);
   if (!chart) notFound();
   const { patient, coverages, encounters } = chart;
+  const billing = can(user.role, { payment: ["read"] }) ? await getPatientBilling(user, patient.id) : null;
+  const canPost = can(user.role, { payment: ["post"] });
 
   return (
     <div className="grid gap-6">
@@ -150,6 +157,68 @@ export default async function PatientChartPage({ params }: PageProps<"/patients/
                 </Table>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {billing && (billing.patientCents > 0 || billing.statements.length > 0 || billing.receipts.length > 0) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Patient balance</CardTitle>
+            <CardDescription>
+              What the patient owes after insurance: {formatCents(billing.patientCents)}
+              {billing.insuranceCents > 0 && ` · ${formatCents(billing.insuranceCents)} still with insurance`}
+            </CardDescription>
+            {canPost && (
+              <CardAction className="flex flex-wrap gap-2">
+                <CreateStatementButton patientId={patient.id} size="sm" />
+                <PostPaymentButton patientId={patient.id} owedCents={billing.patientCents} today={toDateInput(hospitalToday())} size="sm" />
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent className="grid gap-4 text-sm lg:grid-cols-3">
+            <div className="grid content-start gap-1">
+              <h3 className="font-medium">Open visits</h3>
+              {billing.visits.length === 0 && <p className="text-muted-foreground">Nothing owed.</p>}
+              {billing.visits.map((v) => (
+                <p key={v.encounterId} className="flex justify-between gap-2">
+                  <Link href={`/encounters/${v.encounterId}`} prefetch={false} className="font-mono text-xs underline">
+                    {v.encounter.accountNumber}
+                  </Link>
+                  <span className="text-muted-foreground">{formatDateOnly(hospitalToday(v.encounter.arrivedAt))}</span>
+                  <span className="tabular-nums">{formatCents(v.balanceCents)}</span>
+                </p>
+              ))}
+            </div>
+            <div className="grid content-start gap-1">
+              <h3 className="font-medium">Statements</h3>
+              {billing.statements.length === 0 && <p className="text-muted-foreground">None sent.</p>}
+              {billing.statements.map((s) => (
+                <p key={s.id} className="flex justify-between gap-2">
+                  <a href={`/statements/${s.id}/pdf`} target="_blank" rel="noopener" className="font-mono text-xs underline">
+                    {s.statementNumber}
+                  </a>
+                  <span className="text-muted-foreground">
+                    {noticeLabel(s.noticeNumber)} · {formatDateOnly(s.statementDate)}
+                  </span>
+                  <span className="tabular-nums">{formatCents(s.balanceCents)}</span>
+                </p>
+              ))}
+            </div>
+            <div className="grid content-start gap-1">
+              <h3 className="font-medium">Payments</h3>
+              {billing.receipts.length === 0 && <p className="text-muted-foreground">None yet.</p>}
+              {billing.receipts.map((r) => (
+                <p key={r.id} className="flex justify-between gap-2">
+                  <span className="font-mono text-xs">{r.receiptNumber}</span>
+                  <span className="text-muted-foreground">
+                    {PAYMENT_METHOD_LABELS[r.method]}
+                    {r.reference ? ` ${r.reference}` : ""} · {formatDateOnly(r.receivedOn)}
+                  </span>
+                  <span className="tabular-nums">{formatCents(r.amountCents)}</span>
+                </p>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}

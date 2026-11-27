@@ -11,6 +11,7 @@ import { formatCents } from "@/lib/money";
 import { can } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { BillPatientButton } from "../statements/statement-controls";
 import { BuildClaimsButton, SubmitAllButton } from "./claim-controls";
 
 export const metadata: Metadata = { title: "Claims" };
@@ -153,7 +154,7 @@ function ReadyToBill({ rows, canBuild }: { rows: Awaited<ReturnType<typeof listR
               <TableCell className="text-right tabular-nums">{formatCents(row.professionalCents)}</TableCell>
               {canBuild && (
                 <TableCell className="text-right">
-                  <BuildClaimsButton encounterId={row.id} disabled={!row.payerName} />
+                  {row.payerName ? <BuildClaimsButton encounterId={row.id} /> : <BillPatientButton encounterId={row.id} />}
                 </TableCell>
               )}
             </TableRow>

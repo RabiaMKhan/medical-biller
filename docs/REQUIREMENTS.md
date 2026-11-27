@@ -119,10 +119,10 @@ Other rules:
 |---|---|
 | Days in A/R | Total A/R ÷ average daily charges |
 | A/R aging | Balance in 0–30, 31–60, 61–90, 91–120, 120+ days, by payer |
-| Clean claim rate | Claims accepted on first submission ÷ claims submitted |
-| Denial rate | Denied claims ÷ claims adjudicated, by CARC reason |
+| Clean claim rate | Claims paid on the first payer decision without a denial ÷ claims decided (the demo has no clearinghouse rejections, so "accepted on first submission" would always be 100%) |
+| Denial rate | Claims with a denial on the first payer decision ÷ claims decided, by CARC reason |
 | DNFB | Discharged, not final billed: encounters and dollars waiting to be billed |
-| Net collection rate | Payments ÷ (charges − contractual adjustments) |
+| Net collection rate | Payments ÷ (charges − contractual adjustments), for settled visits (no claim still with the payer). Write-offs stay in the denominator |
 
 ## 8. Standards used
 

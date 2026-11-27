@@ -12,6 +12,7 @@ import { hospitalToday } from "../src/lib/dates";
 import { DEMO_USERS } from "../src/lib/demo";
 import { npiFromBase } from "../src/lib/identifiers";
 import { ROLE_NAMES } from "../src/lib/permissions";
+import { seedBillingHistory } from "./seed-billing";
 import {
   CHARGES,
   CLINIC_COMPLAINTS,
@@ -529,6 +530,22 @@ async function main() {
     "new professional fee items": newProfessionalItems,
     "professional charge lines": professionalLines ?? "already seeded",
   });
+
+  const history = await seedBillingHistory(db);
+  console.table(
+    history
+      ? {
+          "visits billed (history)": history.encounters,
+          "claims built": history.claims,
+          "held back by the scrubber": history.heldBack,
+          "self-pay visits": history.selfPay,
+          "835 files": history.remittances,
+          "write-offs": history.writeOffs,
+          statements: history.statements,
+          "patient payments": history.payments,
+        }
+      : { "billing history": "already seeded" },
+  );
 }
 
 main()

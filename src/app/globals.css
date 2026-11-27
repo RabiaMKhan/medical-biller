@@ -128,3 +128,27 @@
     @apply font-sans;
   }
 }
+/* ── Report charts ──
+   Validated with the dataviz palette checker (ordinal blue ramp, both modes).
+   A/R aging: newer → older reads light → dark. Status colors are reserved for
+   on/off target and always come with an icon and a label. */
+:root {
+  --aging-1: #86b6ef;
+  --aging-2: #5598e7;
+  --aging-3: #2a78d6;
+  --aging-4: #1c5cab;
+  --aging-5: #104281;
+  --viz-bar: #2a78d6;
+  --viz-track: #e1e0d9;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+}
+.dark {
+  --aging-1: #9ec5f4;
+  --aging-2: #6da7ec;
+  --aging-3: #3987e5;
+  --aging-4: #256abf;
+  --aging-5: #184f95;
+  --viz-bar: #3987e5;
+  --viz-track: #2c2c2a;
+}

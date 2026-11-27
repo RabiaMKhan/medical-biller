@@ -51,7 +51,7 @@ export default async function DashboardPage() {
           <Card key={stat.label} size="sm">
             <CardHeader>
               <CardDescription>{stat.label}</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{stat.value.toLocaleString("en-US")}</CardTitle>
+              <CardTitle className="text-3xl font-semibold group-data-[size=sm]/card:text-3xl">{stat.value.toLocaleString("en-US")}</CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">{stat.hint}</CardContent>
           </Card>

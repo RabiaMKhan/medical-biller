@@ -33,6 +33,30 @@ const STATS: StatDefinition[] = [
     count: () => db.encounter.count({ where: { status: "DISCHARGED" } }),
   },
   {
+    label: "Ready to bill",
+    hint: "Coded visits without claims yet",
+    permission: { claim: ["read"] },
+    count: () => db.encounter.count({ where: { status: "CODED" } }),
+  },
+  {
+    label: "Open denials",
+    hint: "Denied or partly paid claims to work",
+    permission: { denial: ["read"] },
+    count: () => db.claim.count({ where: { status: { in: ["DENIED", "PARTIALLY_PAID"] } } }),
+  },
+  {
+    label: "835 lines to match",
+    hint: "Remittance lines that need a person",
+    permission: { payment: ["read"] },
+    count: () => db.remittanceClaim.count({ where: { postingStatus: { in: ["UNMATCHED", "EXCEPTION"] } } }),
+  },
+  {
+    label: "Write-offs to approve",
+    hint: "Above the requester's limit",
+    permission: { adjustment: ["approve"] },
+    count: () => db.adjustmentRequest.count({ where: { status: "PENDING" } }),
+  },
+  {
     label: "Active payers",
     hint: "Insurance payers set up",
     permission: { payer: ["read"] },
