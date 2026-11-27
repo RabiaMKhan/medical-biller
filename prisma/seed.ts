@@ -401,12 +401,18 @@ async function seedChargesAndCoding() {
     }
   }
 
-  await db.charge.createMany({ data: charges });
-  await db.encounterDiagnosis.createMany({ data: diagnoses });
+  // All or nothing: main() only runs this when there are no charges yet, so a half-finished
+  // run would leave charges with no coded visits forever. ~200 updates take several seconds
+  // from a CI runner to a cloud database, so allow more than Prisma's 5-second default.
   await db.$transaction(
-    coded.map(({ id, codedAt }) =>
-      db.encounter.update({ where: { id }, data: { status: "CODED", codedAt, codedById: coder.id } }),
-    ),
+    async (tx) => {
+      await tx.charge.createMany({ data: charges });
+      await tx.encounterDiagnosis.createMany({ data: diagnoses });
+      for (const { id, codedAt } of coded) {
+        await tx.encounter.update({ where: { id }, data: { status: "CODED", codedAt, codedById: coder.id } });
+      }
+    },
+    { maxWait: 10_000, timeout: 120_000 },
   );
   return { charges: charges.length, diagnoses: diagnoses.length, coded: coded.length };
 }
