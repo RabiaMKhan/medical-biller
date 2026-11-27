@@ -28,6 +28,7 @@ jobs:
         run: |
           test -n "$DATABASE_URL" || { echo "Set the DEMO_DATABASE_URL secret first"; exit 1; }
           test -n "$DEMO_PASSWORD" || { echo "Set the DEMO_PASSWORD secret first"; exit 1; }
+          case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) echo "DEMO_DATABASE_URL must be only the URL, starting with postgresql:// (no quotes, no variable name)"; exit 1;; esac
           case "$DATABASE_URL" in *-pooler.*) echo "DEMO_DATABASE_URL must be the direct (unpooled) Neon URL"; exit 1;; esac
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
