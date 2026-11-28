@@ -264,7 +264,7 @@ export default async function ClaimPage({ params }: PageProps<"/claims/[id]">) {
           <CardTitle>Service lines</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="min-w-0 rounded-lg border">
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
             <Table>
               <TableHeader>
                 <TableRow>

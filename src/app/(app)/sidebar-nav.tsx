@@ -39,39 +39,60 @@ const ICONS: Record<NavIcon, LucideIcon> = {
 
 const SECTIONS: NavItem["section"][] = ["Work", "Insights", "Admin"];
 
-export function SidebarNav({ items }: { items: NavItem[] }) {
+/** Is this menu item the current page or one of its sub-pages? */
+export function isActive(item: Pick<NavItem, "href">, pathname: string) {
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+/** Menu for the navy sidebar (desktop) and the slide-in menu (phones). */
+export function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Main" className="grid gap-5">
+    <nav aria-label="Main" className="grid gap-6">
       {SECTIONS.map((section) => {
         const sectionItems = items.filter((item) => item.section === section);
         if (sectionItems.length === 0) return null;
         return (
-          <div key={section} className="grid gap-1">
-            <p className="px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <div key={section} className="grid gap-0.5">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase">
               {section}
             </p>
             {sectionItems.map((item) => {
               const Icon = ICONS[item.icon];
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isActive(item, pathname);
               const className = cn(
-                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-                active ? "bg-primary/10 font-medium text-primary" : "text-foreground/80",
+                "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                active
+                  ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary"
+                  : "text-sidebar-foreground",
+              );
+              const iconClass = cn(
+                "size-4 shrink-0",
+                active ? "text-sidebar-primary" : "text-sidebar-foreground/60 group-hover:text-sidebar-accent-foreground",
               );
 
               if (!item.ready) {
                 return (
                   <span key={item.href} aria-disabled="true" className={cn(className, "cursor-default opacity-50")}>
-                    <Icon className="size-4" aria-hidden />
+                    <Icon className={iconClass} aria-hidden />
                     {item.label}
-                    <span className="ml-auto rounded bg-muted px-1.5 text-[10px] text-muted-foreground">Soon</span>
+                    <span className="ml-auto rounded bg-sidebar-accent px-1.5 text-[10px]">Soon</span>
                   </span>
                 );
               }
               return (
-                <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn(className, "hover:bg-muted")}>
-                  <Icon className="size-4" aria-hidden />
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    className,
+                    "outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                  )}
+                >
+                  <Icon className={iconClass} aria-hidden />
                   {item.label}
                 </Link>
               );

@@ -105,7 +105,7 @@ export default async function RemittancePage({ params }: PageProps<"/payments/[i
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="min-w-0 rounded-lg border">
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
             <Table>
               <TableHeader>
                 <TableRow>

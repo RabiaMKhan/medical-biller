@@ -39,7 +39,7 @@ export function PatientFilter({ currentMrn }: { currentMrn: string | null }) {
     return (
       <div className="grid gap-1">
         <span className="text-xs font-medium">Patient</span>
-        <span className="flex h-8 items-center gap-1 rounded-lg border px-2 text-sm">
+        <span className="flex h-9 items-center gap-1 rounded-lg border bg-card px-2 text-sm shadow-xs">
           <span className="font-mono">{currentMrn}</span>
           <button type="button" onClick={() => go(null)} className="rounded p-0.5 hover:bg-muted" aria-label="Clear the patient filter">
             <X className="size-3.5" aria-hidden />
@@ -54,8 +54,8 @@ export function PatientFilter({ currentMrn }: { currentMrn: string | null }) {
         Patient MRN
       </label>
       <div className="flex gap-1">
-        <Input id="audit-mrn" value={mrn} onChange={(e) => setMrn(e.target.value)} placeholder="M1000042" className="h-8 w-32 font-mono uppercase" autoComplete="off" aria-invalid={error ? true : undefined} />
-        <Button type="submit" size="sm" variant="outline" disabled={pending || mrn.trim() === ""} aria-label="Filter by this patient">
+        <Input id="audit-mrn" value={mrn} onChange={(e) => setMrn(e.target.value)} placeholder="M1000042" className="w-32 font-mono uppercase" autoComplete="off" aria-invalid={error ? true : undefined} />
+        <Button type="submit" size="icon" variant="outline" disabled={pending || mrn.trim() === ""} aria-label="Filter by this patient">
           <Search aria-hidden />
         </Button>
       </div>

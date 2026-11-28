@@ -21,7 +21,7 @@ export default async function PayersPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Payers</h1>
         <p className="text-sm text-muted-foreground">Insurance companies the hospital bills, with the rules the claim scrubber checks.</p>
       </div>
-      <div className="min-w-0 rounded-lg border">
+      <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
         <Table>
           <TableHeader>
             <TableRow>

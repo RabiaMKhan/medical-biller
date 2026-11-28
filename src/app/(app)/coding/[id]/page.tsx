@@ -176,7 +176,7 @@ export default async function CodingWorkspacePage({ params }: PageProps<"/coding
           {ws.charges.length === 0 ? (
             <p className="text-sm text-muted-foreground">No charges posted yet.</p>
           ) : (
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
               <Table>
                 <TableHeader>
                   <TableRow>

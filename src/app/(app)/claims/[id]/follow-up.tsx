@@ -63,7 +63,7 @@ export function ClaimFollowUpSection({ claim, followUp, permissions }: Props) {
                 Payer decision · {CLAIM_STATUS_CODE_LABELS[decision.statusCode] ?? decision.statusCode} on {formatDateOnly(decision.remittance.paymentDate)}
                 {decision.remarkCodes.length > 0 && <span className="font-normal text-muted-foreground"> · remarks {decision.remarkCodes.join(", ")}</span>}
               </h3>
-              <div className="min-w-0 rounded-lg border">
+              <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -123,7 +123,7 @@ export function ClaimFollowUpSection({ claim, followUp, permissions }: Props) {
           {followUp.entries.length > 0 && (
             <div className="grid gap-2">
               <h3 className="text-sm font-medium">Ledger for this claim</h3>
-              <div className="min-w-0 rounded-lg border">
+              <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
                 <Table>
                   <TableHeader>
                     <TableRow>

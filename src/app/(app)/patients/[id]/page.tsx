@@ -120,7 +120,7 @@ export default async function PatientChartPage({ params }: PageProps<"/patients/
             {encounters.length === 0 ? (
               <p className="text-sm text-muted-foreground">No visits yet.</p>
             ) : (
-              <div className="min-w-0 rounded-lg border">
+              <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
                 <Table>
                   <TableHeader>
                     <TableRow>

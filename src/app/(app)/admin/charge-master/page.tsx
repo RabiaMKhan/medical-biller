@@ -76,7 +76,7 @@ export default async function ChargeMasterPage({ searchParams }: PageProps<"/adm
         </form>
       </div>
 
-      <div className="min-w-0 rounded-lg border">
+      <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
         <Table>
           <TableHeader>
             <TableRow>

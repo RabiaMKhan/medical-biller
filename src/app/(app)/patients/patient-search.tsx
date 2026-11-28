@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, UserSearch } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,29 +42,50 @@ export function PatientSearch() {
 
   return (
     <div className="grid gap-4">
-      <form role="search" onSubmit={onSubmit} className="flex max-w-2xl gap-2">
+      <form role="search" onSubmit={onSubmit} className="grid max-w-3xl gap-2">
         <label htmlFor="patient-search" className="sr-only">
           Search patients
         </label>
-        <Input
-          id="patient-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="MRN, account number, name, or DOB (MM/DD/YYYY)"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={100}
-          autoFocus
-        />
-        <Button type="submit" disabled={pending}>
-          <Search aria-hidden />
-          {pending ? "Searching…" : "Search"}
-        </Button>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              id="patient-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="MRN, account number, name, or DOB (MM/DD/YYYY)"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={100}
+              autoFocus
+              className="h-10 pl-9"
+            />
+          </div>
+          <Button type="submit" size="lg" disabled={pending}>
+            {pending ? "Searching…" : "Search"}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Combine terms to narrow it down, for example <span className="font-mono">smith 03/14/1980</span>. Every
+          search is recorded in the audit log.
+        </p>
       </form>
-      <p className="-mt-2 text-xs text-muted-foreground">
-        Combine terms to narrow it down, for example <span className="font-mono">smith 03/14/1980</span>. Every search
-        is recorded in the audit log.
-      </p>
+
+      {!results && !error && (
+        <div className="grid max-w-3xl justify-items-center gap-2 rounded-lg border border-dashed bg-card px-6 py-12 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-primary/10 text-primary">
+            <UserSearch className="size-5" aria-hidden />
+          </span>
+          <p className="mt-1 font-medium">Find a patient</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            Patients aren&apos;t listed until you search, so staff only open the records they need
+            (HIPAA&apos;s &ldquo;minimum necessary&rdquo; rule).
+          </p>
+        </div>
+      )}
 
       {error && (
         <Alert variant="destructive" className="max-w-2xl">
@@ -82,7 +103,7 @@ export function PatientSearch() {
                 : `${results.patients.length} ${results.patients.length === 1 ? "match" : "matches"}`}
           </p>
           {results.patients.length > 0 && (
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
               <Table>
                 <TableHeader>
                   <TableRow>

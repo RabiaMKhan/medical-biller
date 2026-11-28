@@ -62,7 +62,7 @@ export default async function CodingQueuePage({ searchParams }: PageProps<"/codi
             aria-current={filters.view === view ? "page" : undefined}
             className={cn(
               "rounded-md px-3 py-1 text-sm",
-              filters.view === view ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+              filters.view === view ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {label}
@@ -72,9 +72,9 @@ export default async function CodingQueuePage({ searchParams }: PageProps<"/codi
       </nav>
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Nothing here. The queue is clear.</p>
+        <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">Nothing here. The queue is clear.</p>
       ) : (
-        <div className="min-w-0 rounded-lg border">
+        <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
           <Table>
             <TableHeader>
               <TableRow>

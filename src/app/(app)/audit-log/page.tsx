@@ -73,20 +73,20 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit-l
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3 shadow-card">
         <form method="get" className="flex flex-wrap items-end gap-3">
           {filters.patient && <input type="hidden" name="patient" value={filters.patient} />}
           <div className="grid gap-1">
             <Label htmlFor="from" className="text-xs">From</Label>
-            <Input id="from" name="from" type="date" defaultValue={from} max={toDateInput(today)} className="h-8 w-40" />
+            <Input id="from" name="from" type="date" defaultValue={from} max={toDateInput(today)} className="w-40" />
           </div>
           <div className="grid gap-1">
             <Label htmlFor="to" className="text-xs">To</Label>
-            <Input id="to" name="to" type="date" defaultValue={to} max={toDateInput(today)} className="h-8 w-40" />
+            <Input id="to" name="to" type="date" defaultValue={to} max={toDateInput(today)} className="w-40" />
           </div>
           <div className="grid gap-1">
             <Label htmlFor="user" className="text-xs">Staff member</Label>
-            <NativeSelect id="user" name="user" defaultValue={filters.user ?? ""} className="h-8 w-56">
+            <NativeSelect id="user" name="user" defaultValue={filters.user ?? ""} className="w-56">
               <NativeSelectOption value="">Everyone</NativeSelectOption>
               {staff.map((s) => (
                 <NativeSelectOption key={s.id} value={s.id}>
@@ -98,7 +98,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit-l
           </div>
           <div className="grid gap-1">
             <Label htmlFor="action" className="text-xs">Action</Label>
-            <NativeSelect id="action" name="action" defaultValue={filters.action ?? ""} className="h-8 w-40">
+            <NativeSelect id="action" name="action" defaultValue={filters.action ?? ""} className="w-40">
               <NativeSelectOption value="">Any</NativeSelectOption>
               {AUDIT_ACTIONS.map((a) => (
                 <NativeSelectOption key={a} value={a}>
@@ -107,7 +107,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit-l
               ))}
             </NativeSelect>
           </div>
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Apply
           </Button>
         </form>
@@ -118,7 +118,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit-l
         {log.total.toLocaleString("en-US")} events{log.total > AUDIT_EXPORT_LIMIT ? ` (the CSV export holds the newest ${AUDIT_EXPORT_LIMIT.toLocaleString("en-US")})` : ""}.
       </p>
 
-      <div className="min-w-0 rounded-lg border">
+      <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
         <Table>
           <TableHeader>
             <TableRow>

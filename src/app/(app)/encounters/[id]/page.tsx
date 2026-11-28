@@ -218,7 +218,7 @@ export default async function EncounterPage({ params }: PageProps<"/encounters/[
                 <dd className="font-semibold tabular-nums">{formatCents(account.totalCents)}</dd>
               </div>
             </dl>
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
               <Table>
                 <TableHeader>
                   <TableRow>

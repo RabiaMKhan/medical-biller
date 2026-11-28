@@ -30,7 +30,7 @@ export default async function UsersPage() {
         <AddStaffButton demo={demo} />
       </div>
 
-      <div className="min-w-0 rounded-lg border">
+      <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
         <Table>
           <TableHeader>
             <TableRow>

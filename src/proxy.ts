@@ -46,7 +46,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!api|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|ico|webp)$).*)",
+      // Static files in public/ (icons, select.css) skip the proxy.
+      source: "/((?!api|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|ico|webp|css)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

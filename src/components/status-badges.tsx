@@ -1,55 +1,78 @@
 import type { ClaimStatus, EligibilityStatus, EncounterStatus } from "@/generated/prisma/enums";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { CLAIM_STATUS_LABELS, ELIGIBILITY_STATUS_LABELS, ENCOUNTER_STATUS_LABELS } from "@/lib/codes";
 import { cn } from "@/lib/utils";
 
+/**
+ * Soft tinted pill with a dot in the tone's colour. The label always says the status,
+ * so colour is never the only signal.
+ */
+const TONES = {
+  blue: "bg-sky-50 text-sky-800 ring-sky-600/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/25",
+  amber: "bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/25",
+  violet: "bg-violet-50 text-violet-800 ring-violet-600/20 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/25",
+  green: "bg-emerald-50 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/25",
+  red: "bg-red-50 text-red-800 ring-red-600/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/25",
+  gray: "bg-muted text-muted-foreground ring-border",
+} as const;
+
+function StatusPill({ tone, children }: { tone: string; children: ReactNode }) {
+  return (
+    <Badge variant="outline" className={cn("gap-1.5 rounded-md border-0 pl-1.5 font-medium ring-1 ring-inset", tone)}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />
+      {children}
+    </Badge>
+  );
+}
+
 const ENCOUNTER_STATUS_STYLES: Record<EncounterStatus, string> = {
-  ARRIVED: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  DISCHARGED: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  CODED: "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
-  BILLED: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  CANCELLED: "text-muted-foreground line-through",
+  ARRIVED: TONES.blue,
+  DISCHARGED: TONES.amber,
+  CODED: TONES.violet,
+  BILLED: TONES.green,
+  CANCELLED: `${TONES.gray} line-through`,
 };
 
 export function EncounterStatusBadge({ status }: { status: EncounterStatus }) {
   return (
-    <Badge variant="outline" className={cn("font-normal", ENCOUNTER_STATUS_STYLES[status])}>
+    <StatusPill tone={ENCOUNTER_STATUS_STYLES[status]}>
       {ENCOUNTER_STATUS_LABELS[status]}
-    </Badge>
+    </StatusPill>
   );
 }
 
 const ELIGIBILITY_STYLES: Record<EligibilityStatus, string> = {
-  ACTIVE: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  INACTIVE: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  NOT_FOUND: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
+  ACTIVE: TONES.green,
+  INACTIVE: TONES.amber,
+  NOT_FOUND: TONES.red,
 };
 
 export function EligibilityBadge({ status }: { status: EligibilityStatus }) {
   return (
-    <Badge variant="outline" className={cn("font-normal", ELIGIBILITY_STYLES[status])}>
+    <StatusPill tone={ELIGIBILITY_STYLES[status]}>
       Eligibility: {ELIGIBILITY_STATUS_LABELS[status]}
-    </Badge>
+    </StatusPill>
   );
 }
 
 const CLAIM_STATUS_STYLES: Record<ClaimStatus, string> = {
-  DRAFT: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
-  SCRUBBED: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  SUBMITTED: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  ACCEPTED: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  REJECTED: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
-  PAID: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  PARTIALLY_PAID: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  DENIED: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
-  APPEALED: "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
-  CLOSED: "text-muted-foreground",
+  DRAFT: TONES.red,
+  SCRUBBED: TONES.green,
+  SUBMITTED: TONES.blue,
+  ACCEPTED: TONES.blue,
+  REJECTED: TONES.red,
+  PAID: TONES.green,
+  PARTIALLY_PAID: TONES.amber,
+  DENIED: TONES.red,
+  APPEALED: TONES.violet,
+  CLOSED: TONES.gray,
 };
 
 export function ClaimStatusBadge({ status }: { status: ClaimStatus }) {
   return (
-    <Badge variant="outline" className={cn("font-normal", CLAIM_STATUS_STYLES[status])}>
+    <StatusPill tone={CLAIM_STATUS_STYLES[status]}>
       {CLAIM_STATUS_LABELS[status]}
-    </Badge>
+    </StatusPill>
   );
 }

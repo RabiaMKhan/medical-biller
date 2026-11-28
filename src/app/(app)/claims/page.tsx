@@ -64,7 +64,7 @@ export default async function ClaimsPage({ searchParams }: PageProps<"/claims">)
               aria-current={filters.view === view ? "page" : undefined}
               className={cn(
                 "rounded-md px-3 py-1 text-sm",
-                filters.view === view ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                filters.view === view ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {CLAIM_VIEWS[view].label}
@@ -117,9 +117,9 @@ export default async function ClaimsPage({ searchParams }: PageProps<"/claims">)
 }
 
 function ReadyToBill({ rows, canBuild }: { rows: Awaited<ReturnType<typeof listReadyToBill>>; canBuild: boolean }) {
-  if (rows.length === 0) return <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No coded visits are waiting.</p>;
+  if (rows.length === 0) return <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">No coded visits are waiting.</p>;
   return (
-    <div className="min-w-0 rounded-lg border">
+    <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -172,9 +172,9 @@ function ClaimTable({
   rows: Awaited<ReturnType<typeof listClaims>>["rows"];
   submittedView: boolean;
 }) {
-  if (rows.length === 0) return <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No claims here.</p>;
+  if (rows.length === 0) return <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">No claims here.</p>;
   return (
-    <div className="min-w-0 rounded-lg border">
+    <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>

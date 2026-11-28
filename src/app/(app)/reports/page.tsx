@@ -63,7 +63,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
       </div>
 
       {/* Filters: one row above everything they scope. Date range first. */}
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-1" aria-label="Date range presets">
           {PRESETS.map((days) => (
             <Button key={days} asChild variant="ghost" size="sm">
@@ -75,15 +75,15 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         </div>
         <div className="grid gap-1">
           <Label htmlFor="from" className="text-xs">Service from</Label>
-          <Input id="from" name="from" type="date" defaultValue={toDateInput(from)} max={toDateInput(today)} className="h-8 w-40" />
+          <Input id="from" name="from" type="date" defaultValue={toDateInput(from)} max={toDateInput(today)} className="w-40" />
         </div>
         <div className="grid gap-1">
           <Label htmlFor="to" className="text-xs">to</Label>
-          <Input id="to" name="to" type="date" defaultValue={toDateInput(to)} max={toDateInput(today)} className="h-8 w-40" />
+          <Input id="to" name="to" type="date" defaultValue={toDateInput(to)} max={toDateInput(today)} className="w-40" />
         </div>
         <div className="grid gap-1">
           <Label htmlFor="payer" className="text-xs">Payer</Label>
-          <NativeSelect id="payer" name="payer" defaultValue={payerParam ?? ""} className="h-8 w-64">
+          <NativeSelect id="payer" name="payer" defaultValue={payerParam ?? ""} className="w-64">
             <NativeSelectOption value="">All payers</NativeSelectOption>
             {payers.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
@@ -93,7 +93,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <NativeSelectOption value={SELF_PAY}>Self-pay patients</NativeSelectOption>
           </NativeSelect>
         </div>
-        <Button type="submit" size="sm">
+        <Button type="submit">
           Apply
         </Button>
         <p className="basis-full text-xs text-muted-foreground">
@@ -129,7 +129,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         </CardHeader>
         <CardContent className="grid gap-5">
           <SegmentedBar parts={agingParts} title="A/R by age" />
-          <div className="min-w-0 rounded-lg border">
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
             <Table>
               <TableHeader>
                 <TableRow>

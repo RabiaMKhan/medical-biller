@@ -54,7 +54,7 @@ export default async function StatementsPage({ searchParams }: PageProps<"/state
             href={href(view)}
             prefetch={false}
             aria-current={filters.view === view ? "page" : undefined}
-            className={cn("rounded-md px-3 py-1 text-sm", filters.view === view ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            className={cn("rounded-md px-3 py-1 text-sm", filters.view === view ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
           >
             {STATEMENT_VIEWS[view].label}
             {view === "due" && balances && <span className="ml-1.5 tabular-nums text-muted-foreground">{balances.dueCount}</span>}
@@ -69,9 +69,9 @@ export default async function StatementsPage({ searchParams }: PageProps<"/state
             <span className="font-medium">{formatCents(balances.totalCents)}</span> owed by patients
           </p>
           {balances.rows.length === 0 ? (
-            <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Nobody here.</p>
+            <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">Nobody here.</p>
           ) : (
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -118,9 +118,9 @@ export default async function StatementsPage({ searchParams }: PageProps<"/state
 
       {sent &&
         (sent.rows.length === 0 ? (
-          <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No statements yet.</p>
+          <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">No statements yet.</p>
         ) : (
-          <div className="min-w-0 rounded-lg border">
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
             <Table>
               <TableHeader>
                 <TableRow>

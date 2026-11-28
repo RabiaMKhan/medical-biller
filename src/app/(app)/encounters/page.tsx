@@ -57,7 +57,7 @@ export default async function EncountersPage({ searchParams }: PageProps<"/encou
                 aria-current={filters.view === view ? "page" : undefined}
                 className={cn(
                   "rounded-md px-3 py-1 text-sm",
-                  filters.view === view ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  filters.view === view ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {ENCOUNTER_VIEWS[view].label}
@@ -85,9 +85,9 @@ export default async function EncountersPage({ searchParams }: PageProps<"/encou
       </div>
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">No encounters in this queue.</p>
+        <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">No encounters in this queue.</p>
       ) : (
-        <div className="min-w-0 rounded-lg border">
+        <div className="min-w-0 overflow-hidden rounded-lg border bg-card shadow-card">
           <Table>
             <TableHeader>
               <TableRow>
